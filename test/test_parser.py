@@ -25,7 +25,7 @@
 
 import pytest
 
-from simplefix import FixMessage, FixParser, SOH_STR, errors
+from simplefix import SOH_STR, FixMessage, FixParser, errors
 
 
 def test_parse_empty_string():
@@ -89,7 +89,7 @@ def test_get_buffer():
 
 def test_empty_value():
     """Test empty value in message."""
-    buf = b'8=FIX.4.2\x019=9\x0135=D\x0129=\x0110=098\x01'
+    buf = b"8=FIX.4.2\x019=9\x0135=D\x0129=\x0110=098\x01"
     p = FixParser(allow_empty_values=True)
     p.append_buffer(buf)
     m = p.get_message()
@@ -105,11 +105,12 @@ def test_empty_value():
 
 def test_bad_tag():
     """Test that tag value is an integer."""
-    buf = b'8=FIX.4.2\x019=10\x0135=D\x01xx=A\x0110=203\x01'
+    buf = b"8=FIX.4.2\x019=10\x0135=D\x01xx=A\x0110=203\x01"
     p = FixParser()
     p.append_buffer(buf)
     with pytest.raises(errors.TagNotNumberError):
         p.get_message()
+
 
 # FIXME: test stop_byte == \n, but have at least one tag digit first.
 # FIXME: bad value for raw_length tag, eg 96=xx
@@ -118,8 +119,7 @@ def test_bad_tag():
 def test_leading_junk_pairs():
     """Test that leading junk pairs are ignored."""
     parser = FixParser()
-    parser.append_buffer("1=2\x013=4\x018=FIX.4.2\x01"
-                         "9=5\x0135=0\x0110=161\x01")
+    parser.append_buffer("1=2\x013=4\x018=FIX.4.2\x01" "9=5\x0135=0\x0110=161\x01")
     msg = parser.get_message()
     assert msg is not None
     assert msg.get(1) is None
@@ -137,7 +137,7 @@ def test_junk_pairs():
 def test_int_value_zero():
     """Test integer value: zero."""
     parser = FixParser()
-    parser.append_buffer(b'8=FIX.4.2\x0134=0\x0110=0\x01')
+    parser.append_buffer(b"8=FIX.4.2\x0134=0\x0110=0\x01")
     msg = parser.get_message()
     assert msg is not None
     assert int(msg.get(34)) == 0
@@ -146,7 +146,7 @@ def test_int_value_zero():
 def test_int_value_one():
     """Test integer value: zero."""
     parser = FixParser()
-    parser.append_buffer(b'8=FIX.4.2\x0134=1\x0110=0\x01')
+    parser.append_buffer(b"8=FIX.4.2\x0134=1\x0110=0\x01")
     msg = parser.get_message()
     assert msg is not None
     assert int(msg.get(34)) == 1
@@ -155,7 +155,7 @@ def test_int_value_one():
 def test_int_value_32bit():
     """Test integer value: zero."""
     parser = FixParser()
-    parser.append_buffer(b'8=FIX.4.2\x0134=4294967295\x0110=0\x01')
+    parser.append_buffer(b"8=FIX.4.2\x0134=4294967295\x0110=0\x01")
     msg = parser.get_message()
     assert msg is not None
     assert int(msg.get(34)) == 4294967295
@@ -164,7 +164,7 @@ def test_int_value_32bit():
 def test_int_value_33bit():
     """Test integer value: zero."""
     parser = FixParser()
-    parser.append_buffer(b'8=FIX.4.2\x0134=4294967296\x0110=0\x01')
+    parser.append_buffer(b"8=FIX.4.2\x0134=4294967296\x0110=0\x01")
     msg = parser.get_message()
     assert msg is not None
     assert int(msg.get(34)) == 4294967296
@@ -173,7 +173,7 @@ def test_int_value_33bit():
 def test_int_value_64bit():
     """Test integer value: zero."""
     parser = FixParser()
-    parser.append_buffer(b'8=FIX.4.2\x0134=18446744073709551615\x0110=0\x01')
+    parser.append_buffer(b"8=FIX.4.2\x0134=18446744073709551615\x0110=0\x01")
     msg = parser.get_message()
     assert msg is not None
     assert int(msg.get(34)) == 18446744073709551615
@@ -182,7 +182,7 @@ def test_int_value_64bit():
 def test_int_value_65bit():
     """Test integer value: zero."""
     parser = FixParser()
-    parser.append_buffer(b'8=FIX.4.2\x0134=18446744073709551616\x0110=0\x01')
+    parser.append_buffer(b"8=FIX.4.2\x0134=18446744073709551616\x0110=0\x01")
     msg = parser.get_message()
     assert msg is not None
     assert int(msg.get(34)) == 18446744073709551616
@@ -250,19 +250,34 @@ def test_raw_data_tags():
 
 def test_embedded_equals_96_no_95():
     """Test a Logon with 96 but no 95, and an embedded equals."""
-    raw = b"8=FIX.4.2" + SOH_STR + \
-          b"9=169" + SOH_STR + \
-          b"35=A" + SOH_STR + \
-          b"52=20171213-01:41:08.063" + SOH_STR + \
-          b"49=HelloWorld" + SOH_STR + \
-          b"56=1234" + SOH_STR + \
-          b"34=1" + SOH_STR + \
-          b"96=ABC=DE" + SOH_STR + \
-          b"98=0" + SOH_STR + \
-          b"108=30" + SOH_STR + \
-          b"554=HelloWorld" + SOH_STR + \
-          b"8013=Y" + SOH_STR + \
-          b"10=166" + SOH_STR
+    raw = (
+        b"8=FIX.4.2"
+        + SOH_STR
+        + b"9=169"
+        + SOH_STR
+        + b"35=A"
+        + SOH_STR
+        + b"52=20171213-01:41:08.063"
+        + SOH_STR
+        + b"49=HelloWorld"
+        + SOH_STR
+        + b"56=1234"
+        + SOH_STR
+        + b"34=1"
+        + SOH_STR
+        + b"96=ABC=DE"
+        + SOH_STR
+        + b"98=0"
+        + SOH_STR
+        + b"108=30"
+        + SOH_STR
+        + b"554=HelloWorld"
+        + SOH_STR
+        + b"8013=Y"
+        + SOH_STR
+        + b"10=166"
+        + SOH_STR
+    )
 
     parser = FixParser()
     parser.append_buffer(raw)
@@ -273,30 +288,34 @@ def test_embedded_equals_96_no_95():
 
 def test_simplefix_on_split_execution_report():
     """Test parsing with length and data appended separately."""
-    part1 = b'8=FIX.4.2\x019=606\x0135=n\x0134=18\x01369=XX\x01' \
-            b'52=XXXXXXXX-XX:XX:XX.XXX\x0143=Y\x0149=CME\x0150=G\x01' \
-            b'56=XXXXXXX\x0157=NULL\x01122=XXXXXXXX-XX:XX:XX.XXX\x01' \
-            b'143=XX\x01212=481\x01213=<RTRF>8=FIX.4'
+    part1 = (
+        b"8=FIX.4.2\x019=606\x0135=n\x0134=18\x01369=XX\x01"
+        b"52=XXXXXXXX-XX:XX:XX.XXX\x0143=Y\x0149=CME\x0150=G\x01"
+        b"56=XXXXXXX\x0157=NULL\x01122=XXXXXXXX-XX:XX:XX.XXX\x01"
+        b"143=XX\x01212=481\x01213=<RTRF>8=FIX.4"
+    )
 
-    part2 = b'.2\x019=XXX\x0135=8\x0134=2087\x01369=2122\x01' \
-            b'52=XXXXXXXX-XX:XX:XX.XXX\x0149=CME\x0150=G\x01' \
-            b'56=XXXXXXX\x0157=XXXXXXXXXX\x01143=XXXXX\x011=XXXXXXXX\x01' \
-            b'6=X\x0111=XXXXX\x0114=XX\x0117=XXXXXXXXXXXXXXXXXXXXXXX\x01' \
-            b'20=X\x0131=XXXXXX\x0132=X\x0137=XXXXXXXXXXXX\x0138=XXX\x01' \
-            b'39=X\x0140=X\x0141=X\x0144=XXXXXX\x0148=XXXXXX\x0154=X\x01' \
-            b'55=XX\x0159=X\x0160=XXXXXXXX-XX:XX:XX.XXX\x01' \
-            b'75=XXXXXXXX\x01107=XXXX\x01150=X\x01151=XX\x01167=FUT\x01' \
-            b'337=TRADE\x01375=CME000A\x01432=XXXXXXXX\x01' \
-            b'442=1\x01527=XXXXXXXXXXXXXXXXXXXXXXXX\x011028=Y\x01' \
-            b'1057=Y\x015979=XXXXXXXXXXXXXXXXXXX\x019717=XXXXX\x01' \
-            b'37711=XXXXXX\x0110=171\x01</RTRF>\x0110=169\x01'
+    part2 = (
+        b".2\x019=XXX\x0135=8\x0134=2087\x01369=2122\x01"
+        b"52=XXXXXXXX-XX:XX:XX.XXX\x0149=CME\x0150=G\x01"
+        b"56=XXXXXXX\x0157=XXXXXXXXXX\x01143=XXXXX\x011=XXXXXXXX\x01"
+        b"6=X\x0111=XXXXX\x0114=XX\x0117=XXXXXXXXXXXXXXXXXXXXXXX\x01"
+        b"20=X\x0131=XXXXXX\x0132=X\x0137=XXXXXXXXXXXX\x0138=XXX\x01"
+        b"39=X\x0140=X\x0141=X\x0144=XXXXXX\x0148=XXXXXX\x0154=X\x01"
+        b"55=XX\x0159=X\x0160=XXXXXXXX-XX:XX:XX.XXX\x01"
+        b"75=XXXXXXXX\x01107=XXXX\x01150=X\x01151=XX\x01167=FUT\x01"
+        b"337=TRADE\x01375=CME000A\x01432=XXXXXXXX\x01"
+        b"442=1\x01527=XXXXXXXXXXXXXXXXXXXXXXXX\x011028=Y\x01"
+        b"1057=Y\x015979=XXXXXXXXXXXXXXXXXXX\x019717=XXXXX\x01"
+        b"37711=XXXXXX\x0110=171\x01</RTRF>\x0110=169\x01"
+    )
 
     # Test append / append / parse
     parser = FixParser()
     parser.append_buffer(part1)
     parser.append_buffer(part2)
     msg = parser.get_message()
-    assert msg.get(10) == b'169'
+    assert msg.get(10) == b"169"
 
     # Test append / parse / append / parse
     parser = FixParser()
@@ -307,7 +326,7 @@ def test_simplefix_on_split_execution_report():
     parser.append_buffer(part2)
     msg = parser.get_message()
     checksum = msg.get(10)
-    assert checksum == b'169'
+    assert checksum == b"169"
 
 
 def test_stop_tag():
@@ -358,12 +377,13 @@ def test_stop_tag_deprecated():
 
 def test_stop_char_with_field_terminator():
     """Test stop character with field terminator."""
-    buf = \
-        b'8=FIX.4.2\x0135=d\x0134=1\x01369=XX\x01\n' + \
-        b'8=FIX.4.2\x0135=d\x0134=2\x01369=XX\x01\n' + \
-        b'8=FIX.4.2\x0135=d\x0134=3\x01369=XX\x01\n'
+    buf = (
+        b"8=FIX.4.2\x0135=d\x0134=1\x01369=XX\x01\n"
+        + b"8=FIX.4.2\x0135=d\x0134=2\x01369=XX\x01\n"
+        + b"8=FIX.4.2\x0135=d\x0134=3\x01369=XX\x01\n"
+    )
 
-    p = FixParser(stop_byte=b'\n')
+    p = FixParser(stop_byte=b"\n")
     p.append_buffer(buf)
 
     m = p.get_message()
@@ -381,12 +401,13 @@ def test_stop_char_with_field_terminator():
 
 def test_stop_char_without_field_terminator():
     """Test stop character without field terminator."""
-    buf = \
-        b'8=FIX.4.2\x0135=d\x0134=1\x01369=XX\n' + \
-        b'8=FIX.4.2\x0135=d\x0134=2\x01369=XX\n' + \
-        b'8=FIX.4.2\x0135=d\x0134=3\x01369=XX\n'
+    buf = (
+        b"8=FIX.4.2\x0135=d\x0134=1\x01369=XX\n"
+        + b"8=FIX.4.2\x0135=d\x0134=2\x01369=XX\n"
+        + b"8=FIX.4.2\x0135=d\x0134=3\x01369=XX\n"
+    )
 
-    p = FixParser(stop_byte=b'\n')
+    p = FixParser(stop_byte=b"\n")
     p.append_buffer(buf)
 
     m = p.get_message()
@@ -404,14 +425,15 @@ def test_stop_char_without_field_terminator():
 
 def test_stop_char_deprecated():
     """Test stop character set with deprecated method."""
-    buf = \
-        b'8=FIX.4.2\x0135=d\x0134=1\x01369=XX\n' + \
-        b'8=FIX.4.2\x0135=d\x0134=2\x01369=XX\n' + \
-        b'8=FIX.4.2\x0135=d\x0134=3\x01369=XX\n'
+    buf = (
+        b"8=FIX.4.2\x0135=d\x0134=1\x01369=XX\n"
+        + b"8=FIX.4.2\x0135=d\x0134=2\x01369=XX\n"
+        + b"8=FIX.4.2\x0135=d\x0134=3\x01369=XX\n"
+    )
 
     p = FixParser()
     with pytest.deprecated_call():
-        p.set_message_terminator(char=b'\n')
+        p.set_message_terminator(char=b"\n")
     p.append_buffer(buf)
 
     m = p.get_message()
@@ -429,22 +451,37 @@ def test_stop_char_deprecated():
 
 def test_eol_is_eom_after_soh():
     """Test parsing with EOL indicating EOM."""
-    raw = b"8=FIX.4.2" + SOH_STR + \
-          b"9=169" + SOH_STR + \
-          b"35=A" + SOH_STR + \
-          b"52=20171213-01:41:08.063" + SOH_STR + \
-          b"49=HelloWorld" + SOH_STR + \
-          b"56=1234" + SOH_STR + \
-          b"34=1" + SOH_STR + \
-          b"96=ABC=DE" + SOH_STR + \
-          b"98=0" + SOH_STR + \
-          b"108=30" + SOH_STR + \
-          b"554=HelloWorld" + SOH_STR + \
-          b"8013=Y" + SOH_STR + \
-          b"\n" + \
-          b"8=FIX.4,2" + SOH_STR
+    raw = (
+        b"8=FIX.4.2"
+        + SOH_STR
+        + b"9=169"
+        + SOH_STR
+        + b"35=A"
+        + SOH_STR
+        + b"52=20171213-01:41:08.063"
+        + SOH_STR
+        + b"49=HelloWorld"
+        + SOH_STR
+        + b"56=1234"
+        + SOH_STR
+        + b"34=1"
+        + SOH_STR
+        + b"96=ABC=DE"
+        + SOH_STR
+        + b"98=0"
+        + SOH_STR
+        + b"108=30"
+        + SOH_STR
+        + b"554=HelloWorld"
+        + SOH_STR
+        + b"8013=Y"
+        + SOH_STR
+        + b"\n"
+        + b"8=FIX.4,2"
+        + SOH_STR
+    )
 
-    parser = FixParser(stop_byte=b'\n')
+    parser = FixParser(stop_byte=b"\n")
     # FIXME: deprecate and test  parser.set_message_terminator(char=b'\n')
     parser.append_buffer(raw)
     msg = parser.get_message()
@@ -454,21 +491,36 @@ def test_eol_is_eom_after_soh():
 
 def test_eol_is_eom_ends_last_field():
     """Test parsing with EOL indicating EOM."""
-    raw = b"8=FIX.4.2" + SOH_STR + \
-          b"9=169" + SOH_STR + \
-          b"35=A" + SOH_STR + \
-          b"52=20171213-01:41:08.063" + SOH_STR + \
-          b"49=HelloWorld" + SOH_STR + \
-          b"56=1234" + SOH_STR + \
-          b"34=1" + SOH_STR + \
-          b"96=ABC=DE" + SOH_STR + \
-          b"98=0" + SOH_STR + \
-          b"108=30" + SOH_STR + \
-          b"554=HelloWorld" + SOH_STR + \
-          b"8013=Y" + b"\n" + \
-          b"8=FIX.4,2" + SOH_STR
+    raw = (
+        b"8=FIX.4.2"
+        + SOH_STR
+        + b"9=169"
+        + SOH_STR
+        + b"35=A"
+        + SOH_STR
+        + b"52=20171213-01:41:08.063"
+        + SOH_STR
+        + b"49=HelloWorld"
+        + SOH_STR
+        + b"56=1234"
+        + SOH_STR
+        + b"34=1"
+        + SOH_STR
+        + b"96=ABC=DE"
+        + SOH_STR
+        + b"98=0"
+        + SOH_STR
+        + b"108=30"
+        + SOH_STR
+        + b"554=HelloWorld"
+        + SOH_STR
+        + b"8013=Y"
+        + b"\n"
+        + b"8=FIX.4,2"
+        + SOH_STR
+    )
 
-    parser = FixParser(stop_byte=b'\n')
+    parser = FixParser(stop_byte=b"\n")
     parser.append_buffer(raw)
     msg = parser.get_message()
 
@@ -477,59 +529,59 @@ def test_eol_is_eom_ends_last_field():
 
 def test_cme_secdef():
     """Test parsing CME's secdef file."""
-    raw = "35=d\x015799=00000000\x01980=A\x01779=20180408160519000025\x01" \
-          "1180=310\x011300=64\x01462=5\x01207=XCME\x011151=ES\x01" \
-          "6937=ES\x0155=ESM9\x0148=736\x0122=8\x01167=FUT\x01" \
-          "461=FFIXSX\x01200=201906\x0115=USD\x011142=F\x01562=1\x01" \
-          "1140=3000\x01969=25.0000000\x019787=0.0100000\x01996=IPNT\x01" \
-          "1147=50.0000000\x011150=263175.0000000\x01731=00000111\x01" \
-          "5796=20180406\x011149=275950.0000000\x01" \
-          "1148=249950.0000000\x01" \
-          "1143=600.0000000\x011146=12.5000000\x019779=N\x01864=2\x01" \
-          "865=5\x011145=20180316133000000000\x01865=7\x01" \
-          "1145=20190621133000000000\x011141=1\x011022=GBX\x01264=10\x01" \
-          "870=1\x01871=24\x01872=00000000000001000010000000001111\x01" \
-          "1234=0\x01\n" \
-          "35=d\x015799=00000000\x01980=A\x01779=20180408160519000025\x01" \
-          "1180=310\x011300=64\x01462=5\x01207=XCME\x011151=ES\x01" \
-          "6937=ES\x0155=ESM8-ESZ8\x0148=1691\x0122=8\x01167=FUT\x01" \
-          "461=FMIXSX\x01200=201806\x0115=USD\x01762=EQ\x019779=N\x01" \
-          "1142=F\x01562=1\x011140=7500\x01969=5.0000000\x01" \
-          "9787=0.0100000\x01996=CTRCT\x011150=810.0000000\x01" \
-          "731=00000011\x015796=20180406\x011143=150.0000000\x01864=2\x01" \
-          "865=5\x011145=20170915133000000000\x01865=7\x01" \
-          "1145=20180615133000000000\x011141=1\x011022=GBX\x01264=10\x01" \
-          "870=1\x01871=24\x01872=00000000000001000010010000001011\x01" \
-          "1234=0\x01555=2\x01602=23252\x01603=8\x01624=2\x01623=1\x01" \
-          "602=16114\x01603=8\x01624=1\x01623=1\x01\n" \
-          "35=d\x015799=00000000\x01980=A\x01779=20180408160519000025\x01" \
-          "1180=310\x011300=64\x01462=5\x01207=XCME\x011151=ES\x01" \
-          "6937=ES\x0155=ESU8-ESZ8\x0148=2171\x0122=8\x01167=FUT\x01" \
-          "461=FMIXSX\x01200=201809\x0115=USD\x01762=EQ\x019779=N\x01" \
-          "1142=F\x01562=1\x011140=7500\x01969=5.0000000\x01" \
-          "9787=0.0100000\x01996=CTRCT\x011150=370.0000000\x01" \
-          "731=00000011\x015796=20180406\x011143=150.0000000\x01" \
-          "864=2\x01865=5\x011145=20170915133000000000\x01865=7\x01" \
-          "1145=20180921133000000000\x011141=1\x011022=GBX\x01264=10\x01" \
-          "870=1\x01871=24\x01872=00000000000001000010010000001011\x01" \
-          "1234=0\x01555=2\x01602=57287\x01603=8\x01624=2\x01623=1\x01" \
-          "602=16114\x01603=8\x01624=1\x01623=1\x01\n" \
-          "35=d\x015799=00000000\x01980=A\x01779=20180408160519000025\x01" \
-          "1180=310\x011300=64\x01462=5\x01207=XCME\x011151=ES\x01" \
-          "6937=ES\x0155=ESU8-ESH9\x0148=7293\x0122=8\x01167=FUT\x01" \
-          "461=FMIXSX\x01200=201809\x0115=USD\x01762=EQ\x019779=N\x01" \
-          "1142=F\x01562=1\x011140=7500\x01969=5.0000000\x01" \
-          "9787=0.0100000\x01996=CTRCT\x011150=1040.0000000\x01" \
-          "731=00000011\x015796=20180406\x011143=150.0000000\x01" \
-          "864=2\x01865=5\x011145=20171215143000000000\x01865=7\x01" \
-          "1145=20180921133000000000\x011141=1\x011022=GBX\x01264=10\x01" \
-          "870=1\x01871=24\x01872=00000000000001000010010000001011\x01" \
-          "1234=0\x01555=2\x01602=57287\x01603=8\x01624=2\x01623=1\x01" \
-          "602=18720\x01603=8\x01624=1\x01623=1\x01\n"
+    raw = (
+        "35=d\x015799=00000000\x01980=A\x01779=20180408160519000025\x01"
+        "1180=310\x011300=64\x01462=5\x01207=XCME\x011151=ES\x01"
+        "6937=ES\x0155=ESM9\x0148=736\x0122=8\x01167=FUT\x01"
+        "461=FFIXSX\x01200=201906\x0115=USD\x011142=F\x01562=1\x01"
+        "1140=3000\x01969=25.0000000\x019787=0.0100000\x01996=IPNT\x01"
+        "1147=50.0000000\x011150=263175.0000000\x01731=00000111\x01"
+        "5796=20180406\x011149=275950.0000000\x01"
+        "1148=249950.0000000\x01"
+        "1143=600.0000000\x011146=12.5000000\x019779=N\x01864=2\x01"
+        "865=5\x011145=20180316133000000000\x01865=7\x01"
+        "1145=20190621133000000000\x011141=1\x011022=GBX\x01264=10\x01"
+        "870=1\x01871=24\x01872=00000000000001000010000000001111\x01"
+        "1234=0\x01\n"
+        "35=d\x015799=00000000\x01980=A\x01779=20180408160519000025\x01"
+        "1180=310\x011300=64\x01462=5\x01207=XCME\x011151=ES\x01"
+        "6937=ES\x0155=ESM8-ESZ8\x0148=1691\x0122=8\x01167=FUT\x01"
+        "461=FMIXSX\x01200=201806\x0115=USD\x01762=EQ\x019779=N\x01"
+        "1142=F\x01562=1\x011140=7500\x01969=5.0000000\x01"
+        "9787=0.0100000\x01996=CTRCT\x011150=810.0000000\x01"
+        "731=00000011\x015796=20180406\x011143=150.0000000\x01864=2\x01"
+        "865=5\x011145=20170915133000000000\x01865=7\x01"
+        "1145=20180615133000000000\x011141=1\x011022=GBX\x01264=10\x01"
+        "870=1\x01871=24\x01872=00000000000001000010010000001011\x01"
+        "1234=0\x01555=2\x01602=23252\x01603=8\x01624=2\x01623=1\x01"
+        "602=16114\x01603=8\x01624=1\x01623=1\x01\n"
+        "35=d\x015799=00000000\x01980=A\x01779=20180408160519000025\x01"
+        "1180=310\x011300=64\x01462=5\x01207=XCME\x011151=ES\x01"
+        "6937=ES\x0155=ESU8-ESZ8\x0148=2171\x0122=8\x01167=FUT\x01"
+        "461=FMIXSX\x01200=201809\x0115=USD\x01762=EQ\x019779=N\x01"
+        "1142=F\x01562=1\x011140=7500\x01969=5.0000000\x01"
+        "9787=0.0100000\x01996=CTRCT\x011150=370.0000000\x01"
+        "731=00000011\x015796=20180406\x011143=150.0000000\x01"
+        "864=2\x01865=5\x011145=20170915133000000000\x01865=7\x01"
+        "1145=20180921133000000000\x011141=1\x011022=GBX\x01264=10\x01"
+        "870=1\x01871=24\x01872=00000000000001000010010000001011\x01"
+        "1234=0\x01555=2\x01602=57287\x01603=8\x01624=2\x01623=1\x01"
+        "602=16114\x01603=8\x01624=1\x01623=1\x01\n"
+        "35=d\x015799=00000000\x01980=A\x01779=20180408160519000025\x01"
+        "1180=310\x011300=64\x01462=5\x01207=XCME\x011151=ES\x01"
+        "6937=ES\x0155=ESU8-ESH9\x0148=7293\x0122=8\x01167=FUT\x01"
+        "461=FMIXSX\x01200=201809\x0115=USD\x01762=EQ\x019779=N\x01"
+        "1142=F\x01562=1\x011140=7500\x01969=5.0000000\x01"
+        "9787=0.0100000\x01996=CTRCT\x011150=1040.0000000\x01"
+        "731=00000011\x015796=20180406\x011143=150.0000000\x01"
+        "864=2\x01865=5\x011145=20171215143000000000\x01865=7\x01"
+        "1145=20180921133000000000\x011141=1\x011022=GBX\x01264=10\x01"
+        "870=1\x01871=24\x01872=00000000000001000010010000001011\x01"
+        "1234=0\x01555=2\x01602=57287\x01603=8\x01624=2\x01623=1\x01"
+        "602=18720\x01603=8\x01624=1\x01623=1\x01\n"
+    )
 
-    parser = FixParser(allow_missing_begin_string=True,
-                       strip_fields_before_begin_string=False,
-                       stop_byte=b'\n')
+    parser = FixParser(allow_missing_begin_string=True, strip_fields_before_begin_string=False, stop_byte=b"\n")
     parser.append_buffer(raw)
     msg = parser.get_message()
 
@@ -539,29 +591,35 @@ def test_cme_secdef():
 def test_begin_string_config():
     """Check validation of constructor args."""
     with pytest.raises(errors.ParserConfigError):
-        FixParser(allow_missing_begin_string=True,
-                  strip_fields_before_begin_string=True)
+        FixParser(allow_missing_begin_string=True, strip_fields_before_begin_string=True)
 
 
 def test_raw_data_ending_on_packet_boundary():
     """Check parsing when raw data field ends on a packet boundary."""
-    b1 = (b"8=FIX.4.2" + SOH_STR +
-          b"9=169" + SOH_STR +
-          b"35=A" + SOH_STR +
-          b"52=20171213-01:41:08.063" + SOH_STR +
-          b"49=HelloWorld" + SOH_STR +
-          b"56=1234" + SOH_STR +
-          b"34=1" + SOH_STR +
-          b"95=6" + SOH_STR +
-          b"96=ABC=DE")
+    b1 = (
+        b"8=FIX.4.2"
+        + SOH_STR
+        + b"9=169"
+        + SOH_STR
+        + b"35=A"
+        + SOH_STR
+        + b"52=20171213-01:41:08.063"
+        + SOH_STR
+        + b"49=HelloWorld"
+        + SOH_STR
+        + b"56=1234"
+        + SOH_STR
+        + b"34=1"
+        + SOH_STR
+        + b"95=6"
+        + SOH_STR
+        + b"96=ABC=DE"
+    )
 
     # Packet boundary between end of data and SOH, as in
     # https://github.com/da4089/simplefix/issues/64
 
-    b2 = (SOH_STR +
-          b"98=0" + SOH_STR +
-          b"108=30" + SOH_STR +
-          b"10=166" + SOH_STR)
+    b2 = SOH_STR + b"98=0" + SOH_STR + b"108=30" + SOH_STR + b"10=166" + SOH_STR
 
     parser = FixParser()
     parser.append_buffer(b1)

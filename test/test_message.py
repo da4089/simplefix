@@ -72,10 +72,7 @@ def test_set_session_version():
     pkt = FixMessage()
     pkt.append_pair(8, "FIX.4.4")
     pkt.append_pair(35, "0")
-    assert (b"8=FIX.4.4\x01"
-            b"9=5\x01"
-            b"35=0\x01"
-            b"10=163\x01") == pkt.encode()
+    assert (b"8=FIX.4.4\x01" b"9=5\x01" b"35=0\x01" b"10=163\x01") == pkt.encode()
 
 
 def test_get_repeating():
@@ -109,14 +106,10 @@ def test_raw_checksum():
 def test_cooked_checksum():
     """Test calculation of Checksum(10) in cooked mode"""
     msg = FixMessage()
-    msg.append_pair(8, b'FIX.4.2')
-    msg.append_pair(35, b'D')
-    msg.append_pair(5001, b'AAAAA')
-    assert (b"8=FIX.4.2\x01"
-            b"9=16\x01"
-            b"35=D\x01"
-            b"5001=AAAAA\x01"
-            b"10=048\x01") == msg.encode()
+    msg.append_pair(8, b"FIX.4.2")
+    msg.append_pair(35, b"D")
+    msg.append_pair(5001, b"AAAAA")
+    assert (b"8=FIX.4.2\x01" b"9=16\x01" b"35=D\x01" b"5001=AAAAA\x01" b"10=048\x01") == msg.encode()
 
 
 def test_raw_msg_type():
@@ -329,7 +322,7 @@ def test_time_localtime():
     test = datetime.datetime.fromtimestamp(t)
     s = f"{test:%Y%m%d-%H:%M:%S}.{test.microsecond // 1000}"
 
-    assert s.encode('ascii') == msg.get(52)
+    assert s.encode("ascii") == msg.get(52)
 
 
 def test_utcts_default():
@@ -572,10 +565,15 @@ def test_append_tzts_float():
     msg.append_tz_timestamp(1132, t)
 
     test = time.localtime(t)
-    s = "%04u%02u%02u-%02u:%02u:%02u.%03u" % \
-        (test.tm_year, test.tm_mon, test.tm_mday,
-         test.tm_hour, test.tm_min, test.tm_sec,
-         int((t - int(t)) * 1000))
+    s = "%04u%02u%02u-%02u:%02u:%02u.%03u" % (
+        test.tm_year,
+        test.tm_mon,
+        test.tm_mday,
+        test.tm_hour,
+        test.tm_min,
+        test.tm_sec,
+        int((t - int(t)) * 1000),
+    )
     offset = calculate_tz_offset(t)
     if offset == 0:
         s += "Z"
@@ -587,7 +585,7 @@ def test_append_tzts_float():
         if offset_mins > 0:
             s += ":%02u" % offset_mins
 
-    assert s.encode('ascii') == msg.get(1132)
+    assert s.encode("ascii") == msg.get(1132)
 
 
 def test_append_tzts_datetime():
@@ -597,10 +595,15 @@ def test_append_tzts_datetime():
     msg.append_tz_timestamp(1132, local)
 
     test = time.localtime(t)
-    s = "%04u%02u%02u-%02u:%02u:%02u.%03u" % \
-        (test.tm_year, test.tm_mon, test.tm_mday,
-         test.tm_hour, test.tm_min, test.tm_sec,
-         int((t - int(t)) * 1000))
+    s = "%04u%02u%02u-%02u:%02u:%02u.%03u" % (
+        test.tm_year,
+        test.tm_mon,
+        test.tm_mday,
+        test.tm_hour,
+        test.tm_min,
+        test.tm_sec,
+        int((t - int(t)) * 1000),
+    )
     offset = calculate_tz_offset(t)
     if offset == 0:
         s += "Z"
@@ -612,7 +615,7 @@ def test_append_tzts_datetime():
         if offset_mins > 0:
             s += ":%02u" % offset_mins
 
-    assert s.encode('ascii') == msg.get(1132)
+    assert s.encode("ascii") == msg.get(1132)
 
 
 def test_tzts_microseconds():
@@ -622,10 +625,15 @@ def test_tzts_microseconds():
     msg.append_tz_timestamp(1253, t, 6)
 
     test = time.localtime(t)
-    s = "%04u%02u%02u-%02u:%02u:%02u.%06u" % \
-        (test.tm_year, test.tm_mon, test.tm_mday,
-         test.tm_hour, test.tm_min, test.tm_sec,
-         int((t % 1) * 1e6))
+    s = "%04u%02u%02u-%02u:%02u:%02u.%06u" % (
+        test.tm_year,
+        test.tm_mon,
+        test.tm_mday,
+        test.tm_hour,
+        test.tm_min,
+        test.tm_sec,
+        int((t % 1) * 1e6),
+    )
     offset = calculate_tz_offset(t)
     if offset == 0:
         s += "Z"
@@ -637,7 +645,7 @@ def test_tzts_microseconds():
         if offset_mins > 0:
             s += ":%02u" % offset_mins
 
-    assert s.encode('ascii') == msg.get(1253)
+    assert s.encode("ascii") == msg.get(1253)
 
 
 def test_tzts_seconds_only():
@@ -647,9 +655,14 @@ def test_tzts_seconds_only():
     msg.append_tz_timestamp(1253, t, 0)
 
     test = time.localtime(t)
-    s = "%04u%02u%02u-%02u:%02u:%02u" % \
-        (test.tm_year, test.tm_mon, test.tm_mday,
-         test.tm_hour, test.tm_min, test.tm_sec)
+    s = "%04u%02u%02u-%02u:%02u:%02u" % (
+        test.tm_year,
+        test.tm_mon,
+        test.tm_mday,
+        test.tm_hour,
+        test.tm_min,
+        test.tm_sec,
+    )
     offset = calculate_tz_offset(t)
     if offset == 0:
         s += "Z"
@@ -661,7 +674,7 @@ def test_tzts_seconds_only():
         if offset_mins > 0:
             s += ":%02u" % offset_mins
 
-    assert s.encode('ascii') == msg.get(1253)
+    assert s.encode("ascii") == msg.get(1253)
 
 
 def test_tzts_bad_precision():
@@ -679,8 +692,7 @@ def test_tzto_datetime():
     msg.append_tz_time_only(1079, local)
 
     test = time.localtime(t)
-    s = "%02u:%02u:%02u.%03u" % \
-        (test.tm_hour, test.tm_min, test.tm_sec, int((t % 1) * 1e3))
+    s = "%02u:%02u:%02u.%03u" % (test.tm_hour, test.tm_min, test.tm_sec, int((t % 1) * 1e3))
     offset = calculate_tz_offset(t)
     if offset == 0:
         s += "Z"
@@ -692,7 +704,7 @@ def test_tzto_datetime():
         if offset_mins > 0:
             s += ":%02u" % offset_mins
 
-    assert s.encode('ascii') == msg.get(1079)
+    assert s.encode("ascii") == msg.get(1079)
 
 
 def test_tzto_minutes():
@@ -714,7 +726,7 @@ def test_tzto_minutes():
         if offset_mins > 0:
             s += ":%02u" % offset_mins
 
-    assert s.encode('ascii') == msg.get(1079)
+    assert s.encode("ascii") == msg.get(1079)
 
 
 def test_tzto_microseconds():
@@ -724,8 +736,7 @@ def test_tzto_microseconds():
     msg.append_tz_time_only(1079, t, 6)
 
     test = time.localtime(t)
-    s = "%02u:%02u:%02u.%06u" % \
-        (test.tm_hour, test.tm_min, test.tm_sec, int((t % 1) * 1e6))
+    s = "%02u:%02u:%02u.%06u" % (test.tm_hour, test.tm_min, test.tm_sec, int((t % 1) * 1e6))
     offset = calculate_tz_offset(t)
     if offset == 0:
         s += "Z"
@@ -737,7 +748,7 @@ def test_tzto_microseconds():
         if offset_mins > 0:
             s += ":%02u" % offset_mins
 
-    assert s.encode('ascii') == msg.get(1079)
+    assert s.encode("ascii") == msg.get(1079)
 
 
 def test_tzto_seconds_only():
@@ -747,8 +758,7 @@ def test_tzto_seconds_only():
     msg.append_tz_time_only(1079, t, 0)
 
     test = time.localtime(t)
-    s = "%02u:%02u:%02u" % \
-        (test.tm_hour, test.tm_min, test.tm_sec)
+    s = "%02u:%02u:%02u" % (test.tm_hour, test.tm_min, test.tm_sec)
     offset = calculate_tz_offset(t)
     if offset == 0:
         s += "Z"
@@ -760,7 +770,7 @@ def test_tzto_seconds_only():
         if offset_mins > 0:
             s += ":%02u" % offset_mins
 
-    assert s.encode('ascii') == msg.get(1079)
+    assert s.encode("ascii") == msg.get(1079)
 
 
 def test_tzto_bad_precision():
@@ -773,7 +783,7 @@ def test_tzto_bad_precision():
 
 def test_tzto_parts_15_51_240():
     """Test TZTimeOnly with hour and minute components,
-     full hour offset"""
+    full hour offset"""
     msg = FixMessage()
     msg.append_tz_time_only_parts(1, 15, 51, offset=-240)
     assert b"15:51-04" == msg.get(1)
@@ -781,7 +791,7 @@ def test_tzto_parts_15_51_240():
 
 def test_tzto_parts_15_51_270():
     """Test TZTimeOnly with hour, minute and second components,
-     full hour offset"""
+    full hour offset"""
     msg = FixMessage()
     msg.append_tz_time_only_parts(1, 15, 51, offset=-270)
     assert b"15:51-04:30" == msg.get(1)
@@ -789,7 +799,7 @@ def test_tzto_parts_15_51_270():
 
 def test_tzto_parts_15_51_12_270():
     """Test TZTimeOnly with hour, minute and second components,
-     partial hour offset."""
+    partial hour offset."""
     msg = FixMessage()
     msg.append_tz_time_only_parts(1, 15, 51, 12, offset=-270)
     assert b"15:51:12-04:30" == msg.get(1)
@@ -797,7 +807,7 @@ def test_tzto_parts_15_51_12_270():
 
 def test_tzto_parts_15_51_12_933_270():
     """Test TZTimeOnly with h, m, s and ms components,
-     partial hour offset."""
+    partial hour offset."""
     msg = FixMessage()
     msg.append_tz_time_only_parts(1, 15, 51, 12, 933, offset=-270)
     assert b"15:51:12.933-04:30" == msg.get(1)
@@ -805,7 +815,7 @@ def test_tzto_parts_15_51_12_933_270():
 
 def test_tzto_parts_15_51_12_933_458_270():
     """Test TZTimeOnly with h, m, s, ms, and us components,
-     partial hour offset."""
+    partial hour offset."""
     msg = FixMessage()
     msg.append_tz_time_only_parts(1, 15, 51, 12, 933, 458, offset=-270)
     assert b"15:51:12.933458-04:30" == msg.get(1)
@@ -813,7 +823,7 @@ def test_tzto_parts_15_51_12_933_458_270():
 
 def test_tzto_parts_15_51_12_933_458_150():
     """Test TZTimeOnly with h, m, s, ms, and us components,
-     partial hour offset."""
+    partial hour offset."""
     msg = FixMessage()
     msg.append_tz_time_only_parts(1, 15, 51, 12, 933, 458, offset=150)
     assert b"15:51:12.933458+02:30" == msg.get(1)
@@ -880,19 +890,14 @@ def test_header_field():
     msg.append_pair(20000, "third")
     msg.append_pair(20001, "first", header=True)
     msg.append_pair(20002, "second", header=True)
-    assert (b"20001=first\x01"
-            b"20002=second\x01"
-            b"20000=third\x01") == msg.encode(True)
+    assert (b"20001=first\x01" b"20002=second\x01" b"20000=third\x01") == msg.encode(True)
 
 
 def test_strings():
     """Test adding fields from a sequence of tag=value strings"""
     msg = FixMessage()
     msg.append_strings(["8=FIX.4.4", "35=0"])
-    assert (b"8=FIX.4.4\x01"
-            b"9=5\x01"
-            b"35=0\x01"
-            b"10=163\x01") == msg.encode()
+    assert (b"8=FIX.4.4\x01" b"9=5\x01" b"35=0\x01" b"10=163\x01") == msg.encode()
 
 
 def test_contains():
@@ -909,25 +914,25 @@ def test_none_value():
     """Test encoding of None value"""
     msg = FixMessage()
     msg.append_pair(99999, None)
-    assert b'99999' not in msg
+    assert b"99999" not in msg
 
 
 def test_remove_simple():
     """Test removal of single, existent field."""
 
     msg = FixMessage()
-    msg.append_pair(8, b'FIX.4.2')
+    msg.append_pair(8, b"FIX.4.2")
     assert 1 == msg.count()
     result = msg.remove(8)
-    assert b'FIX.4.2' == result
+    assert b"FIX.4.2" == result
     assert 0 == msg.count()
 
 
 def test_remove_not_found():
     """Test removal of non-existent field."""
     msg = FixMessage()
-    msg.append_pair(8, b'FIX.4.2')
-    msg.append_pair(35, b'D')
+    msg.append_pair(8, b"FIX.4.2")
+    msg.append_pair(35, b"D")
     msg.append_utc_timestamp(52)
     assert 3 == msg.count()
     result = msg.remove(9)
@@ -943,10 +948,10 @@ def test_remove_nth():
     msg.append_pair(99999, 2)
     assert 3 == msg.count()
     result = msg.remove(99999, 2)
-    assert b'99999' == result
+    assert b"99999" == result
     assert 2 == msg.count()
-    assert b'1' == msg.get(99999, 1)
-    assert b'2' == msg.get(99999, 2)
+    assert b"1" == msg.get(99999, 1)
+    assert b"2" == msg.get(99999, 2)
 
 
 def test_str():
@@ -971,7 +976,7 @@ def test_to_String():
     msg.append_pair(3, b"bar")
     msg.append_pair(4, 3.1415679)
 
-    buffer = msg.to_string('XXX')
+    buffer = msg.to_string("XXX")
     assert buffer is not None
     assert type(buffer) is str
     assert "1=1XXX2=fooXXX3=barXXX4=3.1415679" == buffer
@@ -1052,7 +1057,7 @@ def test_int_value_zero():
     m = FixMessage()
     m.append_pair(34, 0)
     b = m.encode(raw=True)
-    assert b == b'34=0\x01'
+    assert b == b"34=0\x01"
 
 
 def test_int_value_one():
@@ -1060,39 +1065,39 @@ def test_int_value_one():
     m = FixMessage()
     m.append_pair(34, 1)
     b = m.encode(raw=True)
-    assert b == b'34=1\x01'
+    assert b == b"34=1\x01"
 
 
 def test_int_value_32bit():
     """Test integer value: 2**32-1"""
     m = FixMessage()
-    m.append_pair(34, 0xffffffff)
+    m.append_pair(34, 0xFFFFFFFF)
     b = m.encode(raw=True)
-    assert b == b'34=4294967295\x01'
+    assert b == b"34=4294967295\x01"
 
 
 def test_int_value_33bit():
     """Test integer value: 2**32"""
     m = FixMessage()
-    m.append_pair(34, 0xffffffff + 1)
+    m.append_pair(34, 0xFFFFFFFF + 1)
     b = m.encode(raw=True)
-    assert b == b'34=4294967296\x01'
+    assert b == b"34=4294967296\x01"
 
 
 def test_int_value_64bit():
     """Test integer value: 2**64-1"""
     m = FixMessage()
-    m.append_pair(34, 0xffffffffffffffff)
+    m.append_pair(34, 0xFFFFFFFFFFFFFFFF)
     b = m.encode(raw=True)
-    assert b == b'34=18446744073709551615\x01'
+    assert b == b"34=18446744073709551615\x01"
 
 
 def test_int_value_65bit():
     """Test integer value: 2**64"""
     m = FixMessage()
-    m.append_pair(34, 0xffffffffffffffff + 1)
+    m.append_pair(34, 0xFFFFFFFFFFFFFFFF + 1)
     b = m.encode(raw=True)
-    assert b == b'34=18446744073709551616\x01'
+    assert b == b"34=18446744073709551616\x01"
 
 
 def test_intenum_value():
@@ -1103,6 +1108,6 @@ def test_intenum_value():
         Checksum = 10
 
     m = FixMessage()
-    m.append_pair(TagEnum.MsgType, b'D')
+    m.append_pair(TagEnum.MsgType, b"D")
     b = m.encode(raw=True)
-    assert b == b'35=D\x01'
+    assert b == b"35=D\x01"

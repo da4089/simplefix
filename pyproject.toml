@@ -66,3 +66,24 @@ addopts = "-ra"
 
 [tool.coverage.run]
 source_pkgs = ["simplefix"]
+
+[tool.black]
+line-length = 120
+target-version = ["py310"]
+# One-off investigation scripts: not maintained code.
+extend-exclude = "^/dev/"
+
+[tool.isort]
+profile = "black"
+line_length = 120
+known_first_party = ["simplefix"]
+extend_skip = ["dev"]
+
+# Read via the Flake8-pyproject plugin: flake8 itself ignores pyproject.toml.
+[tool.flake8]
+max-line-length = 120
+# Rules that conflict with black's formatting.
+extend-ignore = ["E203", "E701", "E704"]
+extend-exclude = ["dev", ".venv", "doc/_build"]
+# The package namespace re-exports its submodules' contents.
+per-file-ignores = ["simplefix/__init__.py: F401, F403"]

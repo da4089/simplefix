@@ -27,4 +27,4 @@ import simplefix
 
 
 def test_35():
-    assert b'0' == simplefix.MSGTYPE_HEARTBEAT
+    assert b"0" == simplefix.MSGTYPE_HEARTBEAT

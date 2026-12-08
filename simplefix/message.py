@@ -35,7 +35,6 @@
 # supply these tags in the wrong order for testing error handling.
 
 import datetime
-import sys
 import time
 import warnings
 
@@ -48,23 +47,23 @@ def fix_val(value):
         return value
 
     if type(value) is str:
-        return bytes(value, 'UTF-8')
+        return bytes(value, "UTF-8")
 
-    return bytes(str(value), 'ASCII')
+    return bytes(str(value), "ASCII")
 
 
 def fix_tag(value):
     """Make a FIX tag value from string, bytes, or integer."""
-    if hasattr(value, '__int__'):
-        return str(int(value)).encode('ASCII')
+    if hasattr(value, "__int__"):
+        return str(int(value)).encode("ASCII")
 
     if type(value) is bytes:
         return value
 
     if type(value) is str:
-        return value.encode('ASCII')
+        return value.encode("ASCII")
 
-    return str(value).encode('ASCII')
+    return str(value).encode("ASCII")
 
 
 class FixMessage:
@@ -114,15 +113,12 @@ class FixMessage:
             self.message_type = fix_val(value)
 
         if header:
-            self.pairs.insert(self.header_index,
-                              (fix_tag(tag),
-                               fix_val(value)))
+            self.pairs.insert(self.header_index, (fix_tag(tag), fix_val(value)))
             self.header_index += 1
         else:
             self.pairs.append((fix_tag(tag), fix_val(value)))
 
-    def append_time(self, tag, timestamp=None, precision=3, utc=True,
-                    header=False):
+    def append_time(self, tag, timestamp=None, precision=3, utc=True, header=False):
         """Append a time field to this message.
 
         :param tag: Integer or string FIX tag number.
@@ -141,9 +137,12 @@ class FixMessage:
         Note that prior to FIX 5.0, precision must be zero or three to be
         compliant with the standard.
         """
-        warnings.warn("simplefix.FixMessage.append_time() is deprecated. "
-                      "Use append_utc_timestamp() or append_tz_timestamp() "
-                      "instead.", DeprecationWarning)
+        warnings.warn(
+            "simplefix.FixMessage.append_time() is deprecated. "
+            "Use append_utc_timestamp() or append_tz_timestamp() "
+            "instead.",
+            DeprecationWarning,
+        )
         if not timestamp:
             t = datetime.datetime.now(datetime.timezone.utc)
 
@@ -186,8 +185,7 @@ class FixMessage:
 
         return self.append_pair(tag, s, header=header)
 
-    def append_utc_timestamp(self, tag, timestamp=None, precision=3,
-                             header=False):
+    def append_utc_timestamp(self, tag, timestamp=None, precision=3, header=False):
         """Append a field with a UTCTimestamp value.
 
         :param tag: Integer or string FIX tag number.
@@ -205,14 +203,9 @@ class FixMessage:
         or 6 (microseconds) will raise an exception.  Note that prior
         to FIX 5.0, only values of 0 or 3 comply with the standard.
         """
-        return self._append_utc_datetime(tag,
-                                         "%Y%m%d-%H:%M:%S",
-                                         timestamp,
-                                         precision,
-                                         header)
+        return self._append_utc_datetime(tag, "%Y%m%d-%H:%M:%S", timestamp, precision, header)
 
-    def append_utc_time_only(self, tag, timestamp=None, precision=3,
-                             header=False):
+    def append_utc_time_only(self, tag, timestamp=None, precision=3, header=False):
         """Append a field with a UTCTimeOnly value.
 
         :param tag: Integer or string FIX tag number.
@@ -230,14 +223,9 @@ class FixMessage:
         or 6 (microseconds) will raise an exception.  Note that prior
         to FIX 5.0, only values of 0 or 3 comply with the standard.
         """
-        return self._append_utc_datetime(tag,
-                                         "%H:%M:%S",
-                                         timestamp,
-                                         precision,
-                                         header)
+        return self._append_utc_datetime(tag, "%H:%M:%S", timestamp, precision, header)
 
-    def append_utc_time_only_parts(self, tag, h, m, s, ms=None, us=None,
-                                   header=False):
+    def append_utc_time_only_parts(self, tag, h, m, s, ms=None, us=None, header=False):
         """Append a field with a UTCTimeOnly value from components.
 
         :param tag: Integer or string FIX tag number.
@@ -269,21 +257,18 @@ class FixMessage:
         if ms is not None:
             ims = int(ms)
             if ims < 0 or ims > 999:
-                raise ValueError(
-                    f"Milliseconds value `ms` ({ims}) out of range 0 to 999")
+                raise ValueError(f"Milliseconds value `ms` ({ims}) out of range 0 to 999")
             v += f".{ims:03d}"
 
             if us is not None:
                 ius = int(us)
                 if ius < 0 or ius > 999:
-                    raise ValueError(
-                        f"Microseconds value `us` ({ius}) out of range 0 to 999")
+                    raise ValueError(f"Microseconds value `us` ({ius}) out of range 0 to 999")
                 v += f"{ius:03d}"
 
         return self.append_pair(tag, v, header=header)
 
-    def append_tz_timestamp(self, tag, timestamp=None, precision=3,
-                            header=False):
+    def append_tz_timestamp(self, tag, timestamp=None, precision=3, header=False):
         """Append a field with a TZTimestamp value, derived from local time.
 
         :param tag: Integer or string FIX tag number.
@@ -307,8 +292,7 @@ class FixMessage:
         elif type(timestamp) is float:
             now = timestamp
         else:
-            now = time.mktime(timestamp.timetuple()) + \
-                  (timestamp.microsecond * 1e-6)
+            now = time.mktime(timestamp.timetuple()) + (timestamp.microsecond * 1e-6)
 
         # Get offset of local timezone east of UTC.
         utc = datetime.datetime.fromtimestamp(now, tz=datetime.timezone.utc)
@@ -324,14 +308,12 @@ class FixMessage:
         elif precision == 6:
             s = f"{local.strftime(fmt)}.{local.microsecond:06d}"
         else:
-            raise ValueError(
-                f"Precision ({precision}) should be one of 0, 3 or 6 digits")
+            raise ValueError(f"Precision ({precision}) should be one of 0, 3 or 6 digits")
 
         s += self._tz_offset_string(offset)
         return self.append_pair(tag, s, header=header)
 
-    def append_tz_time_only(self, tag, timestamp=None, precision=3,
-                            header=False):
+    def append_tz_time_only(self, tag, timestamp=None, precision=3, header=False):
         """Append a field with a TZTimeOnly value.
 
         :param tag: Integer or string FIX tag number.
@@ -371,14 +353,12 @@ class FixMessage:
         elif precision == 6:
             s = f"{t:%H:%M:%S}.{t.microsecond:06d}"
         else:
-            raise ValueError(
-                "Precision should be one of None, 0, 3 or 6 digits")
+            raise ValueError("Precision should be one of None, 0, 3 or 6 digits")
 
         s += self._tz_offset_string(offset)
         return self.append_pair(tag, s, header=header)
 
-    def append_tz_time_only_parts(self, tag, h, m, s=None, ms=None, us=None,
-                                  offset=0, header=False):
+    def append_tz_time_only_parts(self, tag, h, m, s=None, ms=None, us=None, offset=0, header=False):
         """Append a field with a TZTimeOnly value from components.
 
         :param tag: Integer or string FIX tag number.
@@ -408,22 +388,19 @@ class FixMessage:
         if s is not None:
             isec = int(s)
             if isec < 0 or isec > 60:
-                raise ValueError(f"Seconds value `s` ({isec}) "
-                                 "out of range 0 to 60")
+                raise ValueError(f"Seconds value `s` ({isec}) " "out of range 0 to 60")
             v += f":{isec:02d}"
 
             if ms is not None:
                 ims = int(ms)
                 if ims < 0 or ims > 999:
-                    raise ValueError(f"Milliseconds value `ms` ({ims}) "
-                                     "out of range 0 to 999")
+                    raise ValueError(f"Milliseconds value `ms` ({ims}) " "out of range 0 to 999")
                 v += f".{ims:03d}"
 
                 if us is not None:
                     ius = int(us)
                     if ius < 0 or ius > 999:
-                        raise ValueError(f"Microseconds value `us` ({ius}) "
-                                         "out of range 0 to 999")
+                        raise ValueError(f"Microseconds value `us` ({ius}) " "out of range 0 to 999")
                     v += f"{ius:03d}"
 
         v += self._tz_offset_string(offset)
@@ -439,7 +416,7 @@ class FixMessage:
         tag and value strings are appended to the message.
         """
         # Split into tag and value.
-        bits = field.split('=', 1)
+        bits = field.split("=", 1)
         if len(bits) != 2:
             raise ValueError("Field missing '=' separator.")
 
@@ -536,7 +513,7 @@ class FixMessage:
         if raw:
             # Walk pairs, creating string.
             for tag, value in self.pairs:
-                buf += tag + b'=' + value + SOH_STR
+                buf += tag + b"=" + value + SOH_STR
 
             return buf
 
@@ -544,7 +521,7 @@ class FixMessage:
         for tag, value in self.pairs:
             if int(tag) in (8, 9, 35, 10):
                 continue
-            buf += tag + b'=' + value + SOH_STR
+            buf += tag + b"=" + value + SOH_STR
 
         # Prepend the message type.
         if self.message_type is None:
@@ -562,9 +539,7 @@ class FixMessage:
         if not self.begin_string:
             raise ValueError("No begin string set")
 
-        buf = b"8=" + self.begin_string + SOH_STR + \
-              b"9=" + fix_val(f"{body_length}") + SOH_STR + \
-              buf
+        buf = b"8=" + self.begin_string + SOH_STR + b"9=" + fix_val(f"{body_length}") + SOH_STR + buf
 
         # Calculate and append the checksum.
         checksum = 0
@@ -576,9 +551,9 @@ class FixMessage:
 
     def __str__(self):
         """Return string form of message contents."""
-        return self.to_string('|')
+        return self.to_string("|")
 
-    def to_string(self, separator: str = '|') -> str:
+    def to_string(self, separator: str = "|") -> str:
         """Return string form of message.
 
         :param separator: Field separator, defaults to '|'.
@@ -670,17 +645,16 @@ class FixMessage:
         """
         io = int(offset)
         if io == 0:
-            return 'Z'
+            return "Z"
 
         if io < -1439 or io > 1439:
-            raise ValueError(f"Timezone `offset` ({io}) out of "
-                             "allowed range -1439 to +1439 minutes")
+            raise ValueError(f"Timezone `offset` ({io}) out of " "allowed range -1439 to +1439 minutes")
 
         m = abs(io) % 60
         if m == 0:
-            return f'{int(io / 60):0=+3d}'
+            return f"{int(io / 60):0=+3d}"
         else:
-            return f'{int(io / 60):0=+3d}:{m:0=2d}'
+            return f"{int(io / 60):0=+3d}:{m:0=2d}"
 
 
 ########################################################################

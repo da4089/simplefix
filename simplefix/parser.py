@@ -23,15 +23,14 @@
 #
 ########################################################################
 
-from .constants import EQUALS_BYTE, SOH_BYTE
-from .message import FixMessage, fix_val
-from .data import RAW_DATA_TAGS, RAW_LEN_TAGS
+import warnings
+from typing import Optional
 
 from simplefix import errors
 
-from typing import Optional
-import warnings
-
+from .constants import EQUALS_BYTE, SOH_BYTE
+from .data import RAW_DATA_TAGS, RAW_LEN_TAGS
+from .message import FixMessage, fix_val
 
 # By default, messages are terminated by the Checksum (10) tag.
 DEFAULT_STOP_TAG = 10
@@ -52,12 +51,14 @@ class FixParser:
     are delivered, potentially in multiple fragments.
     """
 
-    def __init__(self,
-                 allow_empty_values: bool = False,
-                 allow_missing_begin_string: bool = False,
-                 strip_fields_before_begin_string: bool = True,
-                 stop_tag: int = DEFAULT_STOP_TAG,
-                 stop_byte: Optional[bytes] = None):
+    def __init__(
+        self,
+        allow_empty_values: bool = False,
+        allow_missing_begin_string: bool = False,
+        strip_fields_before_begin_string: bool = True,
+        stop_tag: int = DEFAULT_STOP_TAG,
+        stop_byte: Optional[bytes] = None,
+    ):
         """Constructor.
 
         :param allow_empty_values: If set, an empty field value is
@@ -106,12 +107,10 @@ class FixParser:
         self.strip_fields_before_begin_string = strip_fields_before_begin_string
 
         # Validate settings.
-        if self.allow_missing_begin_string and \
-                self.strip_fields_before_begin_string:
+        if self.allow_missing_begin_string and self.strip_fields_before_begin_string:
             raise errors.ParserConfigError(
-                "Can't set 'allow_missing_begin_string' "
-                "and 'strip_fields_before_begin_string' "
-                "simultaneously.")
+                "Can't set 'allow_missing_begin_string' " "and 'strip_fields_before_begin_string' " "simultaneously."
+            )
 
     def set_stop_tag(self, value: int = DEFAULT_STOP_TAG):
         """Set the tag number of the final field in a message.
@@ -193,9 +192,12 @@ class FixParser:
         Note that only one of 'tag' or 'char' should be set, using a
         named parameter.
         """
-        warnings.warn("simplefix.FixParser.set_message_terminator() is "
-                      "deprecated. Use set_stop_tag(), set_stop_byte(), "
-                      "or constructor keywords instead", DeprecationWarning)
+        warnings.warn(
+            "simplefix.FixParser.set_message_terminator() is "
+            "deprecated. Use set_stop_tag(), set_stop_byte(), "
+            "or constructor keywords instead",
+            DeprecationWarning,
+        )
 
         if tag is not None and char is not None:
             raise ValueError("Only supply one of 'tag' or 'char'.")
@@ -289,7 +291,7 @@ class FixParser:
 
             if in_tag:
                 # Check for end of tag.
-                if b == EQUALS_BYTE:   # skipcq: PYL-R1724
+                if b == EQUALS_BYTE:  # skipcq: PYL-R1724
                     tag_string = self.buf[start:point]
                     point += 1
 
@@ -311,8 +313,8 @@ class FixParser:
                             raise errors.RawDataNotFollowedByFieldSeparator(tag_string)
 
                         # We've got enough buffer to extract the raw data value.
-                        value = self.buf[point:point + self.raw_len]
-                        self.buf = self.buf[point + self.raw_len + 1:]
+                        value = self.buf[point : point + self.raw_len]
+                        self.buf = self.buf[point + self.raw_len + 1 :]
                         self.raw_len = 0
                         point = 0
 
@@ -345,7 +347,7 @@ class FixParser:
                         raise errors.EmptyValueError(tag)
 
                     self.pairs.append((tag, value))
-                    self.buf = self.buf[point + 1:]
+                    self.buf = self.buf[point + 1 :]
 
                     # Check for a stop_byte without a preceding end-of-field.
                     if b == self.stop_byte:

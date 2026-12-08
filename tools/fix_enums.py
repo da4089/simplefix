@@ -24,9 +24,10 @@
 
 """FIX Protocol support."""
 
+import sys
+
 import lxml.etree
 import lxml.objectify
-import sys
 
 
 class FixElement:
