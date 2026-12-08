@@ -21,9 +21,14 @@ The second sets up the formatting and lint checks to run on every
 commit (see below).  The third makes `git blame` skip commits that only
 reformatted code (GitHub does this automatically).
 
-Once committed, the CI runs the tests in all supported interpreters.
-It will build pull-request branches also.  CI will email your commit
-address the results of its build.
+CI (GitHub Actions) runs for every push to master and every pull
+request; other branches can be run manually from the Actions tab.  It
+builds and checks the sdist and wheel, then tests the wheel on every
+supported Python on Linux, and on the oldest and newest on Windows and
+macOS.  It also builds the documentation and runs the lint checks.  The
+tests fail if branch coverage drops below the minimum set in
+`pyproject.toml`.  CI will email your commit address the results of its
+build.
 
 Run all the tests with:
 

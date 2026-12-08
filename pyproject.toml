@@ -38,10 +38,12 @@ Changelog = "https://simplefix.readthedocs.io/en/latest/changes.html"
 
 [dependency-groups]
 dev = [
+    "check-wheel-contents",
     "coverage",
     "pre-commit",
     "pytest",
     "sphinx",
+    "twine",
 ]
 
 [tool.flit.module]
@@ -67,6 +69,12 @@ addopts = "-ra"
 
 [tool.coverage.run]
 source_pkgs = ["simplefix"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+# Branch coverage was 98.7% when this was set: don't let it drop.
+fail_under = 98
 
 [tool.black]
 line-length = 120
