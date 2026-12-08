@@ -264,7 +264,7 @@ class FixParser:
         """Return a reference to the internal buffer."""
         return self.buf
 
-    def get_message(self):  # skipcq: PY-R1000
+    def get_message(self):
         """Process the accumulated buffer and return the first message.
 
         If the buffer starts with FIX fields other than BeginString
@@ -291,7 +291,7 @@ class FixParser:
 
             if in_tag:
                 # Check for end of tag.
-                if b == EQUALS_BYTE:  # skipcq: PYL-R1724
+                if b == EQUALS_BYTE:
                     tag_string = self.buf[start:point]
                     point += 1
 

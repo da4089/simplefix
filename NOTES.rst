@@ -84,9 +84,15 @@ Formatting and Lint Checks
 Code is formatted with black and isort, and checked with flake8.  Their
 settings are in `pyproject.toml`, and pre-commit (configured in
 `.pre-commit-config.yaml`) runs them, using the tool versions pinned
-there.  Once `uv run pre-commit install` has been run, the checks run
-automatically on the files in each commit.  black and isort fix their
-files in place: review the changes, `git add` them, and commit again.
+there.  pre-commit also runs some file hygiene checks: trailing
+whitespace, a single newline at the end of each file, valid YAML and
+TOML, unresolved conflict markers (while merging or rebasing), and newly
+added large files.
+
+Once `uv run pre-commit install` has been run, the checks run
+automatically on the files in each commit.  Checks that can fix their
+files (black, isort, and the whitespace and end-of-file checks) do so in
+place: review the changes, `git add` them, and commit again.
 
 To run all the checks over every file (as CI does):
 
@@ -94,7 +100,8 @@ To run all the checks over every file (as CI does):
 
    uv run pre-commit run --all-files
 
-Or just one of them (`black`, `isort`, or `flake8`):
+Or just one of them, using its hook id from `.pre-commit-config.yaml`
+(for example `black`, `isort`, `flake8`, or `trailing-whitespace`):
 
 .. code-block:: bash
 

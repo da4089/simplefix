@@ -45,7 +45,7 @@ master_doc = "index"
 
 # General information about the project.
 project = "SimpleFIX"
-copyright = "2016-2023, David Arnold"  # skipcq: PYL-W0622
+copyright = "2016-2023, David Arnold"
 author = "David Arnold"
 
 # The version info for the project you're documenting, acts as replacement for

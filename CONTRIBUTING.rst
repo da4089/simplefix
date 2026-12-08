@@ -71,10 +71,11 @@ Coding Style
 
 Python code is formatted with `black <https://black.readthedocs.io>`_
 and `isort <https://pycqa.github.io/isort/>`_, and checked with
-`flake8 <https://flake8.pycqa.org>`_, using a maximum line length of 120.
-These run automatically on each commit once you've run
-`uv run pre-commit install`, and CI runs them on every push.  See
-NOTES.rst for details.
+`flake8 <https://flake8.pycqa.org>`_, using a maximum line length of 120,
+and all files are checked for trailing whitespace and a final newline.
+These checks run automatically on each commit once you've run
+`uv run pre-commit install`, and CI runs them too.  See NOTES.rst for
+details.
 
 Unit Tests and Coverage
 -----------------------

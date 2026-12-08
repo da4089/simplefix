@@ -27,5 +27,3 @@ functionality.
 
 This is primarily useful for creating known-bad messages for testing
 purposes.
-
-
