@@ -1,0 +1,76 @@
+name: Bug report
+description: Report something in simplefix that doesn't work as it should.
+labels: ["Bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a problem.  Please don't
+        include real account numbers, credentials, or other private data
+        in FIX messages: replace them with dummy values.
+
+        To report a security vulnerability, please don't use a public
+        issue: email the maintainer at the address in CONTRIBUTING.rst.
+
+  - type: input
+    id: simplefix-version
+    attributes:
+      label: simplefix version
+      description: Output of `python -c "import simplefix; print(simplefix.__version__)"`
+      placeholder: "1.0.18"
+    validations:
+      required: true
+
+  - type: input
+    id: python-version
+    attributes:
+      label: Python version
+      description: Output of `python --version`
+      placeholder: "3.13.1"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Linux
+        - macOS
+        - Windows
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear description of the problem.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Code to reproduce it
+      description: |
+        A short piece of code that shows the problem, and any FIX message
+        it uses.  Show the SOH separator as `|` or `\x01`.
+      render: python
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+
+  - type: textarea
+    id: traceback
+    attributes:
+      label: Error message or traceback
+      description: If there was an exception, paste the full traceback.
+      render: text
