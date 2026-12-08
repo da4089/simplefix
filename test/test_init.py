@@ -30,3 +30,26 @@ def test_pretty_print():
     str_input = b"1=2\x013=foo\x01"
     str_output = simplefix.pretty_print(str_input)
     assert b"1=2|3=foo|" == str_output
+
+
+def test_pretty_print_multi_character_separator():
+    assert simplefix.pretty_print(b"1=2\x013=foo\x01", " | ") == b"1=2 | 3=foo | "
+
+
+def test_pretty_print_newline_separator():
+    assert simplefix.pretty_print(b"1=2\x013=foo\x01", "\n") == b"1=2\n3=foo\n"
+
+
+def test_pretty_print_bytes_separator():
+    assert simplefix.pretty_print(b"1=2\x013=foo\x01", b"^A") == b"1=2^A3=foo^A"
+
+
+def test_pretty_print_non_ascii_separator():
+    """A str separator is UTF-8 encoded."""
+    assert simplefix.pretty_print(b"1=2\x013=foo\x01", "¦") == "1=2¦3=foo¦".encode()
+
+
+def test_pretty_print_bytearray_input():
+    out = simplefix.pretty_print(bytearray(b"1=2\x013=foo\x01"))
+    assert out == b"1=2|3=foo|"
+    assert type(out) is bytes

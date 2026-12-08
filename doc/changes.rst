@@ -47,6 +47,17 @@ v1.0.18
 * `append_time()` (deprecated): a timestamp of `0.0` is now the Unix
   epoch, not the current time, and `utc=False` uses the local offset in
   effect at that time.
+* `bytearray` and `memoryview` values are now used as bytes, instead of
+  being stored as their `repr()`.
+* `str()` and `to_string()` no longer raise `UnicodeDecodeError` for
+  non-ASCII values: values are decoded as UTF-8, and bytes that aren't
+  valid UTF-8 (such as binary raw data) are shown as escapes like
+  `\xff`.
+* `pretty_print()` accepts a separator of any length, as `str` or
+  `bytes`.
+* Fixed the raw data field definition for
+  EncodedMarketDisruptionFallbackUnderlierSecurityDesc (41102), so its
+  value is parsed using its length field (41101).
 
 v1.0.17 (2023-09-12)
 --------------------

@@ -76,7 +76,7 @@ RAW_DATA = (
     (40986, 40987),  # EncodedProvisionText
     (40988, 40989),  # EncodedUnderlyingStreamText
     (41083, 41084),  # EncodedDeliveryStreamCycleDesc
-    (41101, 41101),  # EncodedMarketDisruptionFallbackUnderlierSecurityDesc
+    (41101, 41102),  # EncodedMarketDisruptionFallbackUnderlierSecurityDesc
     (41107, 41108),  # EncodedExerciseDesc
     (41256, 41257),  # EncodedStreamCommodityDesc
     (41320, 41321),  # EncodedLegAdditionalTermBondDesc
@@ -91,8 +91,8 @@ RAW_DATA = (
     (41873, 41874),  # EncodedUnderlyingMarketDisruptionFallbackUnderlierSecDesc
     (41969, 41970),  # EncodedUnderlyingStreamCommodityDesc
     (42025, 42026),  # EncodedUnderlyingAdditionalTermBondIssuer
-    (42171, 42172),
-)  # EncodedUnderlyingProvisionText
+    (42171, 42172),  # EncodedUnderlyingProvisionText
+)
 
 # Collection of tag numbers representing raw data fields.
 RAW_DATA_TAGS = [x[1] for x in RAW_DATA]

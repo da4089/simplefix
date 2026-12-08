@@ -632,3 +632,33 @@ def test_raw_data_ending_on_packet_boundary():
 
 
 # b"2018-05-06 12:34:56.789 RECV "
+
+
+def test_raw_data_table_pairs():
+    """Each raw data (length, data) pair uses two different tags, and no tag is reused."""
+    from simplefix.data import RAW_DATA
+
+    for length_tag, data_tag in RAW_DATA:
+        assert length_tag != data_tag, (length_tag, data_tag)
+    tags = [tag for pair in RAW_DATA for tag in pair]
+    assert len(tags) == len(set(tags))
+
+
+def test_raw_data_41101_41102():
+    """EncodedMarketDisruptionFallbackUnderlierSecurityDesc (41102) is raw data, with its length in 41101."""
+    raw = b"desc\x0158=not a field"
+
+    pkt = FixMessage()
+    pkt.append_pair(8, "FIX.4.4")
+    pkt.append_pair(35, "AE")
+    pkt.append_data(41101, 41102, raw)
+    pkt.append_pair(20000, "after")
+    parser = FixParser()
+    parser.append_buffer(pkt.encode())
+    msg = parser.get_message()
+
+    assert msg is not None
+    assert msg.get(41101) == str(len(raw)).encode()
+    assert msg.get(41102) == raw
+    assert msg.get(58) is None
+    assert msg.get(20000) == b"after"

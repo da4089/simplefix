@@ -44,14 +44,17 @@ _UTC = datetime.timezone.utc
 
 
 def fix_val(value):
-    """Make a FIX value from a string, bytes, or number."""
-    if type(value) is bytes:
+    """Make a FIX value from a string, bytes-like object, or number."""
+    if isinstance(value, bytes):
         return value
 
-    if type(value) is str:
-        return bytes(value, "UTF-8")
+    if isinstance(value, (bytearray, memoryview)):
+        return bytes(value)
 
-    return bytes(str(value), "ASCII")
+    if isinstance(value, str):
+        return value.encode("UTF-8")
+
+    return str(value).encode("ASCII")
 
 
 def fix_tag(value):
@@ -59,10 +62,10 @@ def fix_tag(value):
     if hasattr(value, "__int__"):
         return str(int(value)).encode("ASCII")
 
-    if type(value) is bytes:
+    if isinstance(value, bytes):
         return value
 
-    if type(value) is str:
+    if isinstance(value, str):
         return value.encode("ASCII")
 
     return str(value).encode("ASCII")
@@ -632,14 +635,14 @@ class FixMessage:
 
         Note that the output from this function is NOT a legal
         FIX message (see encode() for that): this is for logging
-        or other human-oriented consumption."""
+        or other human-oriented consumption.
 
-        s = ""
-        for tag, value in self.pairs:
-            if s:
-                s += separator
-            s += tag.decode("ascii") + "=" + value.decode("ascii")
-        return s
+        Values are decoded as UTF-8.  Bytes that aren't valid UTF-8
+        (such as binary raw data) are shown as escapes like `\\xff`."""
+
+        return separator.join(
+            f"{tag.decode('ascii')}={value.decode('utf-8', 'backslashreplace')}" for tag, value in self.pairs
+        )
 
     def __eq__(self, other):
         """Compare with another FixMessage.
