@@ -20,10 +20,10 @@ jobs:
       - name: Install wheel with dev requirements
         run: |
           pip install "$(echo dist/*.whl)[dev]"
-      - name: Run Tests against installed wheel
+      # Test the installed wheel, not the source tree: clear pytest's
+      # pythonpath setting, and run the pytest script rather than
+      # "-m pytest", which would put the current directory on sys.path.
+      - name: Run Tests against installed wheel, with coverage
         run: |
-          cd test
-          python -m unittest --verbose all
-      - name: Run Tests with coverage
-        run: |
-          env PYTHONPATH=. coverage run test/all.py
+          coverage run "$(command -v pytest)" -v -o pythonpath=
+          coverage report

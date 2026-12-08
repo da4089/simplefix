@@ -63,3 +63,7 @@ exclude = [
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["test"]
+addopts = "-ra"
+
+[tool.coverage.run]
+source_pkgs = ["simplefix"]
