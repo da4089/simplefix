@@ -287,7 +287,7 @@ def test_time_datetime():
     """Test use of built-in datetime timestamp values"""
     msg = FixMessage()
     t = 1484581872.933458
-    dt = datetime.datetime.utcfromtimestamp(t)
+    dt = datetime.datetime.fromtimestamp(t, datetime.timezone.utc).replace(tzinfo=None)
     with pytest.deprecated_call():
         msg.append_time(52, dt)
     assert b"20170116-15:51:12.933" == msg.get(52)
@@ -358,7 +358,7 @@ def test_utcts_datetime():
     """Test UTCTimestamp with datetime timestamp values"""
     msg = FixMessage()
     t = 1484581872.933458
-    dt = datetime.datetime.utcfromtimestamp(t)
+    dt = datetime.datetime.fromtimestamp(t, datetime.timezone.utc).replace(tzinfo=None)
     msg.append_utc_timestamp(52, dt)
     assert b"20170116-15:51:12.933" == msg.get(52)
 
@@ -413,7 +413,7 @@ def test_utcto_datetime():
     """Test UTCTimeOnly with datetime timestamp values"""
     msg = FixMessage()
     t = 1484581872.933458
-    dt = datetime.datetime.utcfromtimestamp(t)
+    dt = datetime.datetime.fromtimestamp(t, datetime.timezone.utc).replace(tzinfo=None)
     msg.append_utc_time_only(273, dt)
     assert b"15:51:12.933" == msg.get(273)
 
