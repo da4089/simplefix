@@ -23,17 +23,10 @@
 #
 ########################################################################
 
-import unittest
 import simplefix
 
 
-class InitTests(unittest.TestCase):
-
-    def test_pretty_print(self):
-        str_input = b"1=2\x013=foo\x01"
-        str_output = simplefix.pretty_print(str_input)
-        self.assertEqual(b"1=2|3=foo|", str_output)
-
-
-if __name__ == "__main__":
-    unittest.main()
+def test_pretty_print():
+    str_input = b"1=2\x013=foo\x01"
+    str_output = simplefix.pretty_print(str_input)
+    assert b"1=2|3=foo|" == str_output

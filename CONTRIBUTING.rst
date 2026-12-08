@@ -75,8 +75,10 @@ on any new submissions.
 Unit Tests and Coverage
 -----------------------
 
-The unit tests use the standard library's 'unittest' module.  Code
-coverage is monitored using `Coveralls <https://coveralls.ui>`_
+The unit tests use pytest: tests are plain functions named `test_*`
+in the `test/` directory, using bare `assert` statements, and
+`pytest.raises()` to check for exceptions.  See NOTES.rst for how to
+run them.  Code coverage is monitored using `Coveralls <https://coveralls.ui>`_
 (thanks Coveralls people as well!).
 
 See the project `dashboard <https://coveralls.io/github/da4089/simplefix>`_

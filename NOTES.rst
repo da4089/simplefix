@@ -8,26 +8,35 @@ Once committed, the CI runs the tests in all supported interpreters.
 It will build pull-request branches also.  CI will email your commit
 address the results of its build.
 
-To run tests from a local shell, I use:
+The tests use pytest.  Install it (with the other development tools)
+using `pip install -e ".[dev]"`.  Then, from the top-level directory,
+run all the tests with:
 
 .. code-block:: bash
 
-   env PYTHONPATH=. python test/all.py
+   pytest
 
-You should expect to see a DeprecationWarning about `append_time()`, but
-otherwise all 90 tests passing (that number might increase).
+The pytest settings in `pyproject.toml` put the top-level directory on
+the path, so the tests use the source tree rather than any installed
+copy of simplefix.
 
-To run just one test case, pass the class name as an additional parameter:
-
-.. code-block:: bash
-
-   env PYTHONPATH=. python test/all.py ParserTest
-
-To run just a single test, pass the test case class and method name:
+To run just the tests in one file:
 
 .. code-block:: bash
 
-   env PYTHONPATH=. python test/all.py ParserTest.test_raw_data
+   pytest test/test_parser.py
+
+To run just a single test, give the file and function name:
+
+.. code-block:: bash
+
+   pytest test/test_parser.py::test_raw_data
+
+Or, to run all tests whose names contain a string:
+
+.. code-block:: bash
+
+   pytest -k raw_data
 
 
 Publishing a Release

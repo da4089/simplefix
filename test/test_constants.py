@@ -23,15 +23,8 @@
 #
 ########################################################################
 
-import unittest
 import simplefix
 
 
-class ConstantsTests(unittest.TestCase):
-
-    def test_35(self):
-        self.assertEqual(b'0', simplefix.MSGTYPE_HEARTBEAT)
-
-
-if __name__ == "__main__":
-    unittest.main()
+def test_35():
+    assert b'0' == simplefix.MSGTYPE_HEARTBEAT
