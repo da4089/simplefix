@@ -27,3 +27,17 @@ jobs:
         run: |
           uv run --no-sync coverage run .venv/bin/pytest -v -o pythonpath=
           uv run --no-sync coverage report
+
+  build-docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup uv, with Python 3.14
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: '3.14'
+      - name: Install dev tools
+        run: uv sync --locked
+      # -W turns Sphinx warnings into errors; --keep-going reports them all.
+      - name: Build documentation
+        run: uv run make -C doc html SPHINXOPTS="-W --keep-going"
