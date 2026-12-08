@@ -1,0 +1,48 @@
+# Dependabot version updates: at most one pull request per ecosystem per
+# week, each grouping all of that ecosystem's updates.  (Security updates
+# are separate, and enabled in the repository settings.)
+#
+# The cooldown waits a week after a release before proposing it, so a bad
+# or compromised release has time to be noticed and withdrawn.
+
+version: 2
+updates:
+  # Actions used by .github/workflows, pinned to commit SHAs.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "ci"
+
+  # Development tools, locked in uv.lock (simplefix has no runtime
+  # dependencies).
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    groups:
+      dev-tools:
+        patterns: ["*"]
+    commit-message:
+      prefix: "deps"
+
+  # Hook versions in .pre-commit-config.yaml.
+  - package-ecosystem: "pre-commit"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    cooldown:
+      default-days: 7
+    groups:
+      pre-commit-hooks:
+        patterns: ["*"]
+    commit-message:
+      prefix: "pre-commit"

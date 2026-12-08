@@ -111,10 +111,30 @@ Run flake8 through pre-commit, rather than directly: it needs the
 Flake8-pyproject plugin to read its settings from `pyproject.toml`, and
 without it, flake8 silently uses its defaults.
 
-To upgrade the tools, run `uv run pre-commit autoupdate`, then run all
-the checks, and commit any resulting changes.  If an upgrade reformats
-code, commit that separately, and add its hash to
-`.git-blame-ignore-revs`.
+Dependabot proposes upgrades to the hook versions (see below).  If an
+upgrade (for example, a new black release) means code needs
+reformatting, CI's lint job will fail on that pull request: run
+`uv run pre-commit run --all-files` on its branch, commit the
+reformatting separately, and add its hash to `.git-blame-ignore-revs`.
+
+
+Dependency Updates
+==================
+
+Dependabot (configured in `.github/dependabot.yml`) checks weekly for
+new versions of the GitHub Actions used by CI, the development tools in
+`uv.lock`, and the pre-commit hooks, and opens at most one pull request
+for each.  It waits a week after a release before proposing it.  CI
+runs on these pull requests as on any other: merge them once it passes.
+
+The actions are pinned to full commit SHAs (with the version in a
+comment), and Dependabot updates both.  When adding a new action, pin
+it the same way.
+
+Dependabot can only work out uv updates for the oldest supported Python
+(see `requires-python`), so a tool that has dropped that Python version
+may not be updated.  Security alerts that can't be fixed for the same
+reason can be checked with `uv tree --invert --package <name>`.
 
 
 Building the Documentation

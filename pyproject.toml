@@ -40,7 +40,9 @@ Changelog = "https://simplefix.readthedocs.io/en/latest/changes.html"
 dev = [
     "check-wheel-contents",
     "coverage",
-    "pre-commit",
+    # pre-commit (via virtualenv) needs filelock, whose security fixes
+    # need Python 3.11+.  Nothing runs pre-commit on 3.10, so skip it there.
+    "pre-commit; python_version >= '3.11'",
     "pytest",
     "sphinx",
     "twine",
