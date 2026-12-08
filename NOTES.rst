@@ -151,6 +151,11 @@ Sphinx warnings treated as errors; to do the same locally:
 
    uv run make -C doc html SPHINXOPTS="-W --keep-going"
 
+The published documentation at https://simplefix.readthedocs.io is built
+by Read the Docs, configured in `.readthedocs.yaml`: it installs the
+development tools with uv from `uv.lock`, and also treats Sphinx
+warnings as errors.
+
 
 Publishing a Release
 ====================
@@ -168,5 +173,5 @@ The version number is set only in `simplefix/__init__.py` (`__version__`);
 * Run: git tag v$VERSION
 * Run: git push --tags
 * Go to GitHub and make a release
-* Go to ReadTheDocs and rebuild to pick up new version
+* Check that Read the Docs has built the new version (rebuild it if not)
 * Bump `__version__` for next time, and commit.
