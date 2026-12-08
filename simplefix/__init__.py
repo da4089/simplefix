@@ -29,6 +29,8 @@ from .message import FixMessage
 from .parser import FixParser
 from .constants import *
 
+__version__ = "1.0.18"
+
 
 def pretty_print(buf, sep='|'):
     """Pretty-print a raw FIX buffer.

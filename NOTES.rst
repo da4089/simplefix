@@ -33,17 +33,18 @@ To run just a single test, pass the test case class and method name:
 Publishing a Release
 ====================
 
-* Check the setup.py version.
-* Check doc/conf.py version (search for "release =").
+The version number is set only in `simplefix/__init__.py` (`__version__`);
+`pyproject.toml` and `doc/conf.py` both read it from there.
+
+* Check the `__version__` value in simplefix/__init__.py.
 * Update doc/changes.rst using commit log.
 * Commit and push everything.
-* Activate the 3.6 venv (to get twine, wheel, etc)
+* Activate a venv with the dev extras: `pip install -e ".[dev]"`
 * Run: rm -rf dist
-* Run: python setup.py sdist
-* Run: python setup.py bdist_wheel --universal
-* Run: twine upload --repository simplefix dist/*
+* Run: flit build
+* Run: flit publish --repository simplefix
 * Run: git tag v$VERSION
 * Run: git push --tags
 * Go to GitHub and make a release
 * Go to ReadTheDocs and rebuild to pick up new version
-* Bump the setup.py version for next time, and commit.
+* Bump `__version__` for next time, and commit.

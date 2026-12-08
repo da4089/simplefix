@@ -40,8 +40,8 @@ Version Support
 
 simplefix will support all CPython releases from the Python Foundation
 until one year after their end-of-life date.  The earliest currently
-supported release is 3.9, which reached end-of-life on 2025-10-31, and
-so will be supported until 2026-10-31.
+supported release is 3.10, which reached end-of-life in October 2026,
+and so will be supported until October 2027.
 
 New releases are normally tested during the beta period, and should be
 supported from their first day of release.
