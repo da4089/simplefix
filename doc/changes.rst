@@ -4,8 +4,49 @@ Change Log
 
 v1.0.18
 --------------------
-* Added testing for CPython 3.12 (Released: 2023/10/02)
-* Dropped testing for CPython 3.7 (EOL: 2023/06/27)
+* Requires a minimum Python version 3.10 or later.  Earlier Python
+  versions will continue to install v1.0.17.
+* Added support for:
+
+  * CPython 3.12 (Released: 2023-10-02)
+  * CPython 3.13 (Released: 2024-10-07)
+  * CPython 3.14 (Released: 2025-10-07)
+  * CPython 3.15 (Released: 2026-10-09)
+
+* Dropped support for:
+
+  * CPython 3.7 (EOL: 2023-06-27)
+  * CPython 3.8 (EOL: 2024-10-07)
+  * CPython 3.9 (EOL: 2025-10-31)
+
+* Fixed TZTimestamp and TZTimeOnly fields (`append_tz_timestamp()` and
+  `append_tz_time_only()`), which could have the wrong UTC offset
+  (often `Z`):
+
+  * Timestamps, `None`, and naive datetimes are written as local time,
+    with the local offset in effect at that date and time, so daylight
+    saving is applied correctly.
+  * Timezone-aware datetimes are written in their own timezone, with
+    that zone's offset at that date and time.
+  * `append_tz_time_only(None)` now gives the current local time, not
+    UTC time.
+  * Naive datetimes no longer raise `TypeError` in
+    `append_tz_time_only()`.
+  * Offsets of less than an hour west of UTC are now correctly written
+    as `-00:30` (not `+00:30`).
+  * `append_tz_time_only_parts()` now raises `ValueError` for an
+    `offset` that isn't a whole number of minutes, instead of
+    truncating it.
+
+* `append_utc_timestamp()` and `append_utc_time_only()` now convert
+  timezone-aware datetimes to UTC.  Naive datetimes are still taken to
+  be UTC already.
+* Timestamps can be integers as well as floats.  Other unsupported
+  timestamp types (for example, `bool`, `str` or `datetime.date`) now
+  raise `TypeError`.
+* `append_time()` (deprecated): a timestamp of `0.0` is now the Unix
+  epoch, not the current time, and `utc=False` uses the local offset in
+  effect at that time.
 
 v1.0.17 (2023-09-12)
 --------------------

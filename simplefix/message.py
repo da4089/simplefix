@@ -1,7 +1,7 @@
 #! /usr/bin/env python
 ########################################################################
 # SimpleFIX
-# Copyright (C) 2016-2023, David Arnold.
+# Copyright (C) 2016-2026, David Arnold.
 #
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal
@@ -35,10 +35,12 @@
 # supply these tags in the wrong order for testing error handling.
 
 import datetime
-import time
+import numbers
 import warnings
 
 from .constants import SOH_STR
+
+_UTC = datetime.timezone.utc
 
 
 def fix_val(value):
@@ -64,6 +66,76 @@ def fix_tag(value):
         return value.encode("ASCII")
 
     return str(value).encode("ASCII")
+
+
+def _is_number(value):
+    """(Internal) True for an int or float timestamp (but not a bool)."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _bad_timestamp(value):
+    """(Internal) Make the TypeError for an unsupported timestamp type."""
+    return TypeError(f"Timestamp must be None, a number, or a datetime.datetime, not {type(value).__name__}: {value!r}")
+
+
+def _utc_datetime(timestamp):
+    """(Internal) Get a datetime in UTC, for UTCTimestamp-type fields.
+
+    :param timestamp: None (now), seconds since the Unix epoch, or a
+    datetime.  A naive datetime is assumed to be UTC already; an aware
+    one is converted to UTC.
+    """
+    if timestamp is None:
+        return datetime.datetime.now(_UTC)
+    if _is_number(timestamp):
+        return datetime.datetime.fromtimestamp(timestamp, _UTC)
+    if isinstance(timestamp, datetime.datetime):
+        if timestamp.utcoffset() is None:
+            return timestamp
+        return timestamp.astimezone(_UTC)
+    raise _bad_timestamp(timestamp)
+
+
+def _local_datetime(timestamp):
+    """(Internal) Get a datetime and its UTC offset, for TZTimestamp-type fields.
+
+    :param timestamp: None (now), seconds since the Unix epoch, or a
+    datetime.
+    :returns: (datetime, offset in minutes east of UTC).
+
+    None and numbers give local time, with the local offset in effect at
+    that moment.  A naive datetime is taken to be local time, with the
+    local offset in effect at that date and time.  An aware datetime is
+    kept in its own timezone, with that zone's offset at that date and
+    time.
+
+    For a naive local time that is ambiguous (repeated when daylight
+    saving ends) or doesn't exist (skipped when it starts), the offset is
+    the one in effect before the change, following Python's `fold=0`
+    rule.  FIX has no way to distinguish the repeated times.
+    """
+    if timestamp is None:
+        t = datetime.datetime.now(_UTC).astimezone()
+    elif _is_number(timestamp):
+        t = datetime.datetime.fromtimestamp(timestamp, _UTC).astimezone()
+    elif isinstance(timestamp, datetime.datetime):
+        if timestamp.utcoffset() is not None:
+            t = timestamp
+        else:
+            # Naive: find the local offset at that local time.  Whole
+            # seconds only, so float rounding can't affect the result.
+            whole = timestamp.replace(microsecond=0)
+            utc = datetime.datetime.fromtimestamp(whole.timestamp(), _UTC).replace(tzinfo=None)
+            return timestamp, _offset_minutes(whole - utc)
+    else:
+        raise _bad_timestamp(timestamp)
+
+    return t, _offset_minutes(t.utcoffset())
+
+
+def _offset_minutes(delta):
+    """(Internal) Convert a UTC offset timedelta to whole minutes east."""
+    return int(delta.total_seconds() / 60)
 
 
 class FixMessage:
@@ -125,14 +197,18 @@ class FixMessage:
         :param timestamp: Time (see below) value to append, or None for now.
         :param precision: Number of decimal digits.  Zero for seconds only,
         three for milliseconds, 6 for microseconds.  Defaults to milliseconds.
-        :param utc: Use UTC if True, local time if False.
+        :param utc: Use UTC if True, local time if False.  Only applies
+        to a numeric timestamp: None always gives the current UTC time,
+        and a datetime is written as it is.
         :param header: Append to header if True; default to body.
 
         THIS METHOD IS DEPRECATED!
         USE append_utc_timestamp() OR append_tz_timestamp() INSTEAD.
 
-        Append a timestamp in FIX format from a Python time.time or
-        datetime.datetime value.
+        Append a timestamp in FIX format from a Python time.time() value
+        (an int or float), or a datetime.datetime value.  No UTC offset is
+        written, so local time (utc=False) is not valid in a FIX
+        UTCTimestamp field.
 
         Note that prior to FIX 5.0, precision must be zero or three to be
         compliant with the standard.
@@ -143,14 +219,13 @@ class FixMessage:
             "instead.",
             DeprecationWarning,
         )
-        if not timestamp:
-            t = datetime.datetime.now(datetime.timezone.utc)
+        if timestamp is None:
+            t = datetime.datetime.now(_UTC)
 
-        elif type(timestamp) is float:
-            if utc:
-                t = datetime.datetime.fromtimestamp(timestamp, tz=datetime.timezone.utc)
-            else:
-                t = datetime.datetime.fromtimestamp(timestamp, tz=datetime.datetime.now().astimezone().tzinfo)
+        elif _is_number(timestamp):
+            t = datetime.datetime.fromtimestamp(timestamp, _UTC)
+            if not utc:
+                t = t.astimezone()
 
         else:
             t = timestamp
@@ -167,12 +242,7 @@ class FixMessage:
 
     def _append_utc_datetime(self, tag, fmt, ts, precision, header):
         """(Internal) Append formatted datetime."""
-        if ts is None:
-            t = datetime.datetime.now(datetime.timezone.utc)
-        elif type(ts) is float:
-            t = datetime.datetime.fromtimestamp(ts, tz=datetime.timezone.utc)
-        else:
-            t = ts
+        t = _utc_datetime(ts)
 
         if precision == 0:
             s = t.strftime(fmt)
@@ -194,10 +264,12 @@ class FixMessage:
         :param header: Append to FIX header if True; default to body.
 
         The `timestamp` value should be a datetime, such as created by
-        datetime.datetime.utcnow(); a float, being the number of seconds
-        since midnight 1 Jan 1970 UTC, such as returned by time.time();
-        or, None, in which case datetime.datetime.utcnow() is used to
-        get the current UTC time.
+        datetime.datetime.now(datetime.timezone.utc); a number (int or
+        float) of seconds since midnight 1 Jan 1970 UTC, such as returned
+        by time.time(); or, None, to use the current UTC time.
+
+        A timezone-aware datetime is converted to UTC.  A naive datetime
+        is assumed to be in UTC already.
 
         Precision values other than zero (seconds), 3 (milliseconds),
         or 6 (microseconds) will raise an exception.  Note that prior
@@ -214,10 +286,12 @@ class FixMessage:
         :param header: Append to FIX header if True; default to body.
 
         The `timestamp` value should be a datetime, such as created by
-        datetime.datetime.utcnow(); a float, being the number of seconds
-        since midnight 1 Jan 1970 UTC, such as returned by time.time();
-        or, None, in which case datetime.datetime.utcnow() is used to
-        get the current UTC time.
+        datetime.datetime.now(datetime.timezone.utc); a number (int or
+        float) of seconds since midnight 1 Jan 1970 UTC, such as returned
+        by time.time(); or, None, to use the current UTC time.
+
+        A timezone-aware datetime is converted to UTC.  A naive datetime
+        is assumed to be in UTC already.
 
         Precision values other than zero (seconds), 3 (milliseconds),
         or 6 (microseconds) will raise an exception.  Note that prior
@@ -276,29 +350,26 @@ class FixMessage:
         :param precision: Number of decimal places: 0, 3 (ms) or 6 (us).
         :param header: Append to FIX header if True; default to body.
 
-        The `timestamp` value should be a local datetime, such as created
-        by datetime.datetime.now(); a float, being the number of seconds
-        since midnight 1 Jan 1970 UTC, such as returned by time.time();
-        or, None, in which case datetime.datetime.now() is used to get
-        the current local time.
+        The `timestamp` value can be None, to use the current local time;
+        a number (int or float) of seconds since midnight 1 Jan 1970 UTC,
+        such as returned by time.time(), written as local time; or a
+        datetime.datetime.
+
+        A naive datetime, such as created by datetime.datetime.now(), is
+        taken to be local time.  A timezone-aware datetime is written in
+        its own timezone, not converted to local time.
+
+        The UTC offset written is the one in effect at that date and time
+        (so daylight saving is applied correctly).  For a naive local
+        time that is repeated or skipped when daylight saving changes,
+        the offset from before the change is used: FIX cannot represent
+        the second of two repeated times.
 
         Precision values other than zero (seconds), 3 (milliseconds),
         or 6 (microseconds) will raise an exception.  Note that prior
         to FIX 5.0, only values of 0 or 3 comply with the standard.
         """
-        # Get float offset from Unix epoch.
-        if timestamp is None:
-            now = time.time()
-        elif type(timestamp) is float:
-            now = timestamp
-        else:
-            now = time.mktime(timestamp.timetuple()) + (timestamp.microsecond * 1e-6)
-
-        # Get offset of local timezone east of UTC.
-        utc = datetime.datetime.fromtimestamp(now, tz=datetime.timezone.utc)
-        local = datetime.datetime.fromtimestamp(now, tz=datetime.datetime.now().astimezone().tzinfo)
-        td = local - utc
-        offset = int(((td.days * 86400) + td.seconds) / 60)
+        local, offset = _local_datetime(timestamp)
 
         fmt = "%Y%m%d-%H:%M:%S"
         if precision == 0:
@@ -321,28 +392,28 @@ class FixMessage:
         :param precision: Number of decimal places: 0, 3 (ms) or 6 (us).
         :param header: Append to FIX header if True; default to body.
 
-        The `timestamp` value should be a local datetime, such as created
-        by datetime.datetime.now(); a float, being the number of seconds
-        since midnight 1 Jan 1970 UTC, such as returned by time.time();
-        or, None, in which case datetime.datetime.now() is used to
-        get the current UTC time.
+        The `timestamp` value can be None, to use the current local time;
+        a number (int or float) of seconds since midnight 1 Jan 1970 UTC,
+        such as returned by time.time(), written as local time; or a
+        datetime.datetime.
+
+        A naive datetime, such as created by datetime.datetime.now(),
+        is taken to be local time.  A timezone-aware datetime is
+        written as given with the offset derived from its timezone.
+
+        The UTC offset written is the one in effect at that date and time
+        (so daylight saving is applied correctly).  For a naive local
+        time that is repeated or skipped when daylight saving changes,
+        the offset from before the change is used: FIX cannot represent
+        the second of repeated times.
 
         Precision values other than None (minutes), zero (seconds),
         3 (milliseconds), or 6 (microseconds) will raise an exception.
         Note that prior to FIX 5.0, only values of 0 or 3 comply with the
         standard.
-        """
-        if timestamp is None:
-            t = datetime.datetime.now(tz=datetime.timezone.utc)
-        elif type(timestamp) is float:
-            t = datetime.datetime.fromtimestamp(timestamp, tz=datetime.datetime.now().astimezone().tzinfo)
-        else:
-            t = timestamp
 
-        now = time.mktime(t.timetuple()) + (t.microsecond * 1e-6)
-        utc = datetime.datetime.fromtimestamp(now, tz=datetime.timezone.utc)
-        td = t - utc
-        offset = int(((td.days * 86400) + td.seconds) / 60)
+        """
+        t, offset = _local_datetime(timestamp)
 
         if precision is None:
             s = f"{t:%H:%M}"
@@ -367,7 +438,7 @@ class FixMessage:
         :param s: Optional seconds, in range 0 to 59 (60 for leap second).
         :param ms: Optional milliseconds, in range 0 to 999.
         :param us: Optional microseconds, in range 0 to 999.
-        :param offset: Minutes east of UTC, in range -1439 to +1439.
+        :param offset: Whole minutes east of UTC, in range -1439 to +1439.
         :param header: Append to FIX header if True; default to body.
 
         Formats the TZTimeOnly value from its components.
@@ -641,20 +712,23 @@ class FixMessage:
     def _tz_offset_string(offset):
         """(Internal) Convert TZ offset in minutes east to string.
 
-        :param offset: Offset in minutes east (-1439 to +1439).
+        :param offset: Offset in whole minutes east (-1439 to +1439).
         """
         io = int(offset)
+        if isinstance(offset, numbers.Real) and io != offset:
+            raise ValueError(f"Timezone `offset` ({offset!r}) must be a whole number of minutes")
+
+        if io < -1439 or io > 1439:
+            raise ValueError(f"Timezone `offset` ({io}) out of allowed range -1439 to +1439 minutes")
+
         if io == 0:
             return "Z"
 
-        if io < -1439 or io > 1439:
-            raise ValueError(f"Timezone `offset` ({io}) out of " "allowed range -1439 to +1439 minutes")
-
-        m = abs(io) % 60
+        sign = "+" if io > 0 else "-"
+        h, m = divmod(abs(io), 60)
         if m == 0:
-            return f"{int(io / 60):0=+3d}"
-        else:
-            return f"{int(io / 60):0=+3d}:{m:0=2d}"
+            return f"{sign}{h:02d}"
+        return f"{sign}{h:02d}:{m:02d}"
 
 
 ########################################################################
