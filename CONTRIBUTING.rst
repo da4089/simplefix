@@ -50,6 +50,13 @@ Ground Rules
   feature additions might be better developed as an independent project
   that uses *simplefix*, rather than part of *simplefix* itself.
 
+Development Environment
+-----------------------
+
+Development uses `uv <https://docs.astral.sh/uv/>`_: run `uv sync` to
+set up a virtual environment with simplefix and the development tools.
+See NOTES.rst for details.
+
 Continuous Integration
 ----------------------
 
@@ -65,7 +72,7 @@ Coding Style
 Python code should be PEP8 compatible.  I generally use PyCharm to catch
 things that don't adhere to this standard.  See Preferences, Editor,
 Inspections and turn on both the PEP8 options (syntax and naming).
-Running `flake8` over your changes is also a good check.
+Running `uvx flake8` over your changes is also a good check.
 
 Unit Tests and Coverage
 -----------------------

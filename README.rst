@@ -55,9 +55,16 @@ For most users, the easiest and best way to install simplefix is using `pip`:
 
     pip install simplefix
 
+Or, if your project is managed with `uv <https://docs.astral.sh/uv/>`_,
+add it as a dependency with:
+
+.. code-block:: shell
+
+    uv add simplefix
+
 All releases are uploaded to PyPI and available for installation, so you
 can pin a known, tested version in your project's `requirements.txt` or
-`project.toml` (or whatever your build system uses). See the
+`pyproject.toml` (or whatever your build system uses). See the
 `PyPI project page <https://pypi.org/project/simplefix/>`_ for the full
 list of available versions.
 

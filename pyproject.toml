@@ -36,10 +36,9 @@ Documentation = "https://simplefix.readthedocs.io"
 Issues = "https://github.com/da4089/simplefix/issues"
 Changelog = "https://simplefix.readthedocs.io/en/latest/changes.html"
 
-[project.optional-dependencies]
+[dependency-groups]
 dev = [
     "coverage",
-    "flit",
     "pytest",
     "sphinx",
 ]

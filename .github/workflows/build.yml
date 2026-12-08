@@ -8,22 +8,22 @@ jobs:
         python-version: ['3.10', '3.11', '3.12', '3.13', '3.14', '3.15']
     steps:
       - uses: actions/checkout@v4
-      - name: Setup Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+      - name: Setup uv, with Python ${{ matrix.python-version }}
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: ${{ matrix.python-version }}
-          allow-prereleases: true
       - name: Build sdist and wheel
+        run: uv build
+      # Install the dev tools from uv.lock (failing if it's out of date),
+      # but not simplefix itself from the source tree: use the wheel.
+      - name: Install dev tools and wheel
         run: |
-          python -m pip install --upgrade pip build
-          python -m build
-      - name: Install wheel with dev requirements
-        run: |
-          pip install "$(echo dist/*.whl)[dev]"
+          uv sync --locked --no-install-project
+          uv pip install dist/*.whl
       # Test the installed wheel, not the source tree: clear pytest's
       # pythonpath setting, and run the pytest script rather than
       # "-m pytest", which would put the current directory on sys.path.
       - name: Run Tests against installed wheel, with coverage
         run: |
-          coverage run "$(command -v pytest)" -v -o pythonpath=
-          coverage report
+          uv run --no-sync coverage run .venv/bin/pytest -v -o pythonpath=
+          uv run --no-sync coverage report
