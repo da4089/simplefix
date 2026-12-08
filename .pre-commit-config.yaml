@@ -1,0 +1,25 @@
+# Formatting and lint checks, run on each commit (after
+# "uv run pre-commit install"), and by CI on every push.
+#
+# Tool settings are in pyproject.toml.  Hooks are given explicit file
+# names, which bypass the tools' own exclude settings, so the excludes
+# are repeated here.
+exclude: ^(dev/|doc/_build/)
+
+repos:
+  - repo: https://github.com/psf/black-pre-commit-mirror
+    rev: 26.12.0
+    hooks:
+      - id: black
+
+  - repo: https://github.com/PyCQA/isort
+    rev: 9.0.2
+    hooks:
+      - id: isort
+
+  - repo: https://github.com/PyCQA/flake8
+    rev: 7.5.0
+    hooks:
+      - id: flake8
+        # Needed for flake8 to read its settings from pyproject.toml.
+        additional_dependencies: ["flake8-pyproject==1.2.4"]

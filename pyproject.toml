@@ -39,6 +39,7 @@ Changelog = "https://simplefix.readthedocs.io/en/latest/changes.html"
 [dependency-groups]
 dev = [
     "coverage",
+    "pre-commit",
     "pytest",
     "sphinx",
 ]

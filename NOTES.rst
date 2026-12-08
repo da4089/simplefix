@@ -8,11 +8,18 @@ uv (see its documentation), and then, from the top-level directory, run:
 .. code-block:: bash
 
    uv sync
+   uv run pre-commit install
+   git config blame.ignoreRevsFile .git-blame-ignore-revs
 
-This creates a virtual environment in `.venv`, and installs simplefix
-(in editable mode) and the development tools (pytest, coverage, and
-sphinx), using the exact versions recorded in `uv.lock`.  There's no
-need to activate the environment: prefix commands with `uv run`.
+The first command creates a virtual environment in `.venv`, and installs
+simplefix (in editable mode) and the development tools (pytest, coverage,
+sphinx, and pre-commit), using the exact versions recorded in `uv.lock`.
+There's no need to activate the environment: prefix commands with
+`uv run`.
+
+The second sets up the formatting and lint checks to run on every
+commit (see below).  The third makes `git blame` skip commits that only
+reformatted code (GitHub does this automatically).
 
 Once committed, the CI runs the tests in all supported interpreters.
 It will build pull-request branches also.  CI will email your commit
@@ -66,6 +73,38 @@ If you add or change a development tool in `pyproject.toml`, run
 of date.
 
 
+Formatting and Lint Checks
+==========================
+
+Code is formatted with black and isort, and checked with flake8.  Their
+settings are in `pyproject.toml`, and pre-commit (configured in
+`.pre-commit-config.yaml`) runs them, using the tool versions pinned
+there.  Once `uv run pre-commit install` has been run, the checks run
+automatically on the files in each commit.  black and isort fix their
+files in place: review the changes, `git add` them, and commit again.
+
+To run all the checks over every file (as CI does):
+
+.. code-block:: bash
+
+   uv run pre-commit run --all-files
+
+Or just one of them (`black`, `isort`, or `flake8`):
+
+.. code-block:: bash
+
+   uv run pre-commit run flake8 --all-files
+
+Run flake8 through pre-commit, rather than directly: it needs the
+Flake8-pyproject plugin to read its settings from `pyproject.toml`, and
+without it, flake8 silently uses its defaults.
+
+To upgrade the tools, run `uv run pre-commit autoupdate`, then run all
+the checks, and commit any resulting changes.  If an upgrade reformats
+code, commit that separately, and add its hash to
+`.git-blame-ignore-revs`.
+
+
 Building the Documentation
 ==========================
 
@@ -73,7 +112,12 @@ Building the Documentation
 
    uv run make -C doc html
 
-The output is in `doc/_build/html`.
+The output is in `doc/_build/html`.  CI builds the documentation with
+Sphinx warnings treated as errors; to do the same locally:
+
+.. code-block:: bash
+
+   uv run make -C doc html SPHINXOPTS="-W --keep-going"
 
 
 Publishing a Release

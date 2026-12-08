@@ -67,12 +67,14 @@ Check the CI `dashboard <https://github.com/da4089/simplefix/actions>`_
 for current build status.
 
 Coding Style
--------------
+------------
 
-Python code should be PEP8 compatible.  I generally use PyCharm to catch
-things that don't adhere to this standard.  See Preferences, Editor,
-Inspections and turn on both the PEP8 options (syntax and naming).
-Running `uvx flake8` over your changes is also a good check.
+Python code is formatted with `black <https://black.readthedocs.io>`_
+and `isort <https://pycqa.github.io/isort/>`_, and checked with
+`flake8 <https://flake8.pycqa.org>`_, using a maximum line length of 120.
+These run automatically on each commit once you've run
+`uv run pre-commit install`, and CI runs them on every push.  See
+NOTES.rst for details.
 
 Unit Tests and Coverage
 -----------------------

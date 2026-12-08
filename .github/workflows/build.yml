@@ -41,3 +41,23 @@ jobs:
       # -W turns Sphinx warnings into errors; --keep-going reports them all.
       - name: Build documentation
         run: uv run make -C doc html SPHINXOPTS="-W --keep-going"
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup uv, with Python 3.14
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: '3.14'
+      - name: Install dev tools
+        run: uv sync --locked
+      # pre-commit installs each hook's tool into its own cache; reuse it
+      # until .pre-commit-config.yaml changes.
+      - name: Cache pre-commit tools
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
+      - name: Run black, isort and flake8
+        run: uv run pre-commit run --all-files --show-diff-on-failure

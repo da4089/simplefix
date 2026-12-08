@@ -1,0 +1,6 @@
+# Commits that git blame should skip: mechanical, formatting-only changes.
+# GitHub uses this file automatically; for local git, run once per clone:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Reformat with black and isort.
+cd1f801ee978224b7b4d2f393917c06b41dd7dc6
