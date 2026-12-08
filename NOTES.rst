@@ -1,49 +1,152 @@
 Running the Unit Tests
 ======================
 
-In my development environment, I have multiple virtualenvs.  I run
-the tests in each of these environments before committing changes.
-
-Once committed, the CI runs the tests in all supported interpreters.
-It will build pull-request branches also.  CI will email your commit
-address the results of its build.
-
-To run tests from a local shell, I use:
+Development uses `uv <https://docs.astral.sh/uv/>`_ to manage Python
+versions, the virtual environment, and the development tools.  Install
+uv (see its documentation), and then, from the top-level directory, run:
 
 .. code-block:: bash
 
-   env PYTHONPATH=. python test/all.py
+   uv sync
+   uv run pre-commit install
+   git config blame.ignoreRevsFile .git-blame-ignore-revs
 
-You should expect to see a DeprecationWarning about `append_time()`, but
-otherwise all 90 tests passing (that number might increase).
+The first command creates a virtual environment in `.venv`, and installs
+simplefix (in editable mode) and the development tools (pytest, coverage,
+sphinx, and pre-commit), using the exact versions recorded in `uv.lock`.
+There's no need to activate the environment: prefix commands with
+`uv run`.
 
-To run just one test case, pass the class name as an additional parameter:
+The second sets up the formatting and lint checks to run on every
+commit (see below).  The third makes `git blame` skip commits that only
+reformatted code (GitHub does this automatically).
+
+CI (GitHub Actions) runs for every push to master and every pull
+request; other branches can be run manually from the Actions tab.  It
+builds and checks the sdist and wheel, then tests the wheel on every
+supported Python on Linux, and on the oldest and newest on Windows and
+macOS.  It also builds the documentation and runs the lint checks.  The
+tests fail if branch coverage drops below the minimum set in
+`pyproject.toml`.  CI will email your commit address the results of its
+build.
+
+Run all the tests with:
 
 .. code-block:: bash
 
-   env PYTHONPATH=. python test/all.py ParserTest
+   uv run pytest
 
-To run just a single test, pass the test case class and method name:
+The pytest settings in `pyproject.toml` put the top-level directory on
+the path, so the tests use the source tree rather than any installed
+copy of simplefix.
+
+To run just the tests in one file:
 
 .. code-block:: bash
 
-   env PYTHONPATH=. python test/all.py ParserTest.test_raw_data
+   uv run pytest test/test_parser.py
+
+To run just a single test, give the file and function name:
+
+.. code-block:: bash
+
+   uv run pytest test/test_parser.py::test_raw_data
+
+Or, to run all tests whose names contain a string:
+
+.. code-block:: bash
+
+   uv run pytest -k raw_data
+
+To run the tests with a specific Python version (uv will download it,
+if needed), use an isolated environment, which leaves `.venv` alone:
+
+.. code-block:: bash
+
+   uv run --isolated -p 3.10 pytest
+
+And to run them with every supported version before committing:
+
+.. code-block:: bash
+
+   for v in 3.10 3.11 3.12 3.13 3.14 3.15; do
+       uv run --isolated -p $v pytest -q || break
+   done
+
+If you add or change a development tool in `pyproject.toml`, run
+`uv lock` and commit the updated `uv.lock`: CI will fail if it is out
+of date.
+
+
+Formatting and Lint Checks
+==========================
+
+Code is formatted with black and isort, and checked with flake8.  Their
+settings are in `pyproject.toml`, and pre-commit (configured in
+`.pre-commit-config.yaml`) runs them, using the tool versions pinned
+there.  pre-commit also runs some file hygiene checks: trailing
+whitespace, a single newline at the end of each file, valid YAML and
+TOML, unresolved conflict markers (while merging or rebasing), and newly
+added large files.
+
+Once `uv run pre-commit install` has been run, the checks run
+automatically on the files in each commit.  Checks that can fix their
+files (black, isort, and the whitespace and end-of-file checks) do so in
+place: review the changes, `git add` them, and commit again.
+
+To run all the checks over every file (as CI does):
+
+.. code-block:: bash
+
+   uv run pre-commit run --all-files
+
+Or just one of them, using its hook id from `.pre-commit-config.yaml`
+(for example `black`, `isort`, `flake8`, or `trailing-whitespace`):
+
+.. code-block:: bash
+
+   uv run pre-commit run flake8 --all-files
+
+Run flake8 through pre-commit, rather than directly: it needs the
+Flake8-pyproject plugin to read its settings from `pyproject.toml`, and
+without it, flake8 silently uses its defaults.
+
+To upgrade the tools, run `uv run pre-commit autoupdate`, then run all
+the checks, and commit any resulting changes.  If an upgrade reformats
+code, commit that separately, and add its hash to
+`.git-blame-ignore-revs`.
+
+
+Building the Documentation
+==========================
+
+.. code-block:: bash
+
+   uv run make -C doc html
+
+The output is in `doc/_build/html`.  CI builds the documentation with
+Sphinx warnings treated as errors; to do the same locally:
+
+.. code-block:: bash
+
+   uv run make -C doc html SPHINXOPTS="-W --keep-going"
 
 
 Publishing a Release
 ====================
 
-* Check the setup.py version.
-* Check doc/conf.py version (search for "release =").
+The version number is set only in `simplefix/__init__.py` (`__version__`);
+`pyproject.toml` and `doc/conf.py` both read it from there.
+
+* Check the `__version__` value in simplefix/__init__.py.
 * Update doc/changes.rst using commit log.
 * Commit and push everything.
-* Activate the 3.6 venv (to get twine, wheel, etc)
 * Run: rm -rf dist
-* Run: python setup.py sdist
-* Run: python setup.py bdist_wheel --universal
-* Run: twine upload --repository simplefix dist/*
+* Run: uv build
+* Set `UV_PUBLISH_TOKEN` to a PyPI API token for the project.
+* Run: uv publish
 * Run: git tag v$VERSION
 * Run: git push --tags
 * Go to GitHub and make a release
 * Go to ReadTheDocs and rebuild to pick up new version
-* Bump the setup.py version for next time, and commit.
+* Bump `__version__` for next time, and commit.

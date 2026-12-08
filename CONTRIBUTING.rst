@@ -34,10 +34,11 @@ against the master branch.
 Ground Rules
 ------------
 
-* Ensure all code works across Python 3.6, 3.7, 3.8, 3.9, and 3.10.
+* Ensure all code works across all supported Python versions (see
+  Version Support in README.rst; currently 3.10 to 3.15).
 
 * Ensure all code is cross-platform: Linux, Windows and MacOS.  While it
-  Normally shouldn't matter, at least Ubuntu and Red Hat/CentOS Linuxes
+  normally shouldn't matter, at least Ubuntu and Red Hat/CentOS Linuxes
   must be supported (ideally, any Unix-like system should work fine).
 
 * You must have the right to donate your changes to the project.  This
@@ -49,43 +50,48 @@ Ground Rules
   feature additions might be better developed as an independent project
   that uses *simplefix*, rather than part of *simplefix* itself.
 
-Continual Integration
----------------------
+Development Environment
+-----------------------
 
-The project uses `itHub Actions <https://github.com/features/actions>`_
+Development uses `uv <https://docs.astral.sh/uv/>`_: run `uv sync` to
+set up a virtual environment with simplefix and the development tools.
+See NOTES.rst for details.
+
+Continuous Integration
+----------------------
+
+The project uses `GitHub Actions <https://github.com/features/actions>`_
 to automatically build and test changes.
 
 Check the CI `dashboard <https://github.com/da4089/simplefix/actions>`_
 for current build status.
 
 Coding Style
--------------
+------------
 
-Python code should be PEP8 compatible.  I generally use PyCharm to catch
-things that don't adhere to this standard.  See Preferences, Editor,
-Inspections and turn on both the PEP8 options (syntax and naming).
-
-Stylistic issues are monitored using `Landscape <https://landscape.io>`_
-(thanks Landscape!).
-
-See the project's `dashboard <https://landscape.io/github/da4089/simplefix>`_
-for details, and please try to maintain or enhance the Landscape score
-on any new submissions.
+Python code is formatted with `black <https://black.readthedocs.io>`_
+and `isort <https://pycqa.github.io/isort/>`_, and checked with
+`flake8 <https://flake8.pycqa.org>`_, using a maximum line length of 120,
+and all files are checked for trailing whitespace and a final newline.
+These checks run automatically on each commit once you've run
+`uv run pre-commit install`, and CI runs them too.  See NOTES.rst for
+details.
 
 Unit Tests and Coverage
 -----------------------
 
-The unit tests use the standard library's 'unittest' module.  Code
-coverage is monitored using `Coveralls <https://coveralls.ui>`_
-(thanks Coveralls people as well!).
+The unit tests use pytest: tests are plain functions named `test_*`
+in the `test/` directory, using bare `assert` statements, and
+`pytest.raises()` to check for exceptions.  See NOTES.rst for how to
+run them.
 
-See the project `dashboard <https://coveralls.io/github/da4089/simplefix>`_
-for details.  Submissions should always aim to maintain or improve test
-coverage, but there's no need for crazy contortions to get to 100%: just
+CI measures code coverage on every push, and prints a coverage report
+at the end of the test run.  Submissions should always aim to maintain
+or improve test coverage, but there's no need for crazy contortions to get to 100%: just
 be reasonable about covering things that can actually happen.
 
 
-Finally, is anything's unclear or you're uncertain or would like to chat
+Finally, if anything's unclear or you're uncertain or would like to chat
 about something before diving in, please feel free to reach out by email
 to d+simplefix@0x1.org.
 

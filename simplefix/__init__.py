@@ -25,12 +25,14 @@
 
 """A simple FIX protocol implementation for Python."""
 
+from .constants import *
 from .message import FixMessage
 from .parser import FixParser
-from .constants import *
+
+__version__ = "1.0.18"
 
 
-def pretty_print(buf, sep='|'):
+def pretty_print(buf, sep="|"):
     """Pretty-print a raw FIX buffer.
 
     :param buf: Byte sequence containing raw message.

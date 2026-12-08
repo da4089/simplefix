@@ -3,7 +3,7 @@
 simplefix
 =========
 
-|  |Build Status|  |Docs|  |Coverage|  |Python|
+|  |Build Status|  |Docs|  |Python|
 |  |PyPI|  |PePY Downloads|  |PePY Monthly|
 
 Introduction
@@ -40,8 +40,8 @@ Version Support
 
 simplefix will support all CPython releases from the Python Foundation
 until one year after their end-of-life date.  The earliest currently
-supported release is 3.9, which reached end-of-life on 2025-10-31, and
-so will be supported until 2026-10-31.
+supported release is 3.10, which reached end-of-life in October 2026,
+and so will be supported until October 2027.
 
 New releases are normally tested during the beta period, and should be
 supported from their first day of release.
@@ -55,9 +55,16 @@ For most users, the easiest and best way to install simplefix is using `pip`:
 
     pip install simplefix
 
+Or, if your project is managed with `uv <https://docs.astral.sh/uv/>`_,
+add it as a dependency with:
+
+.. code-block:: shell
+
+    uv add simplefix
+
 All releases are uploaded to PyPI and available for installation, so you
 can pin a known, tested version in your project's `requirements.txt` or
-`project.toml` (or whatever your build system uses). See the
+`pyproject.toml` (or whatever your build system uses). See the
 `PyPI project page <https://pypi.org/project/simplefix/>`_ for the full
 list of available versions.
 
@@ -142,9 +149,6 @@ See the CONTRIBUTING.rst file for more detailed instructions.
 .. |Docs| image:: https://readthedocs.org/projects/simplefix/badge/?version=latest
     :target: http://simplefix.readthedocs.io/en/latest/
     :alt: Docs
-.. |Coverage| image:: https://coveralls.io/repos/github/da4089/simplefix/badge.svg?branch=master
-    :target: https://coveralls.io/github/da4089/simplefix?branch=master
-    :alt: Coverage
 .. |PyPI| image:: https://img.shields.io/pypi/v/simplefix.svg
     :target: https://pypi.python.org/pypi/simplefix
     :alt: PyPI

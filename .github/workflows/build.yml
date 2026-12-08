@@ -1,24 +1,136 @@
 name: build
-on: [push]
+
+# Run for pushes to master, and for every pull request.  Other branches
+# can be run manually from the Actions tab.
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its earlier, now-stale run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  run-tests:
+  # Build the sdist and wheel once, check them, and share them with the
+  # test jobs, so every job tests the same files.
+  build:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        python-version: ['3.8', '3.9', '3.10', '3.11', '3.12', '3.13']
     steps:
       - uses: actions/checkout@v4
-      - name: Setup Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+      - name: Setup uv, with Python 3.14
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: '3.14'
+      - name: Build sdist and wheel
+        run: uv build
+      - name: Install dev tools
+        run: uv sync --locked --no-install-project
+      - name: Check package metadata and contents
+        run: |
+          uv run --no-sync twine check --strict dist/*
+          uv run --no-sync check-wheel-contents dist/*.whl
+      - name: Upload packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+
+  test:
+    name: test (${{ matrix.os }}, Python ${{ matrix.python-version }})
+    needs: build
+    runs-on: ${{ matrix.os }}
+    strategy:
+      # Let the other jobs finish, so a failure on one platform or
+      # Python version can be compared with the rest.
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        python-version: ['3.10', '3.11', '3.12', '3.13', '3.14', '3.15']
+        include:
+          - {os: windows-latest, python-version: '3.10'}
+          - {os: windows-latest, python-version: '3.15'}
+          - {os: macos-latest, python-version: '3.10'}
+          - {os: macos-latest, python-version: '3.15'}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup uv, with Python ${{ matrix.python-version }}
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Install Requirements
+      - name: Download packages
+        uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      # Install the dev tools from uv.lock (failing if it's out of date),
+      # but not simplefix itself from the source tree: use the wheel.
+      - name: Install dev tools and wheel
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements/dev.txt
-      - name: Run Tests
+          uv sync --locked --no-install-project
+          uv pip install dist/*.whl
+      # Test the installed wheel, not the source tree: run from test/, so
+      # the top-level directory isn't on sys.path, and clear pytest's
+      # pythonpath setting.  Coverage settings (including the minimum) are
+      # in pyproject.toml.
+      - name: Run tests against installed wheel, with coverage
+        working-directory: test
         run: |
-          cd test
-          env PYTHONPATH=.. python -m unittest --verbose all
-          cd ..
-          env PYTHONPATH=. coverage run test/all.py
+          uv run --no-sync coverage run --rcfile=../pyproject.toml -m pytest -v -c ../pyproject.toml -o pythonpath=
+          uv run --no-sync coverage report --rcfile=../pyproject.toml
+
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup uv, with Python 3.14
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: '3.14'
+      - name: Install dev tools
+        run: uv sync --locked
+      # -W turns Sphinx warnings into errors; --keep-going reports them all.
+      - name: Build documentation
+        run: uv run make -C doc html SPHINXOPTS="-W --keep-going"
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup uv, with Python 3.14
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: '3.14'
+      - name: Install dev tools
+        run: uv sync --locked
+      # pre-commit installs each hook's tool into its own cache; reuse it
+      # until .pre-commit-config.yaml changes.
+      - name: Cache pre-commit tools
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
+      - name: Run pre-commit checks
+        run: uv run pre-commit run --all-files --show-diff-on-failure
+
+  # One stable check for branch protection to require, instead of every
+  # matrix job's name.  It fails if any job above failed or was cancelled.
+  all-checks:
+    if: always()
+    needs: [build, test, docs, lint]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check that all jobs succeeded
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: |
+          echo "Job results: ${{ toJSON(needs) }}"
+          exit 1

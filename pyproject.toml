@@ -1,0 +1,98 @@
+[build-system]
+requires = ["flit_core >=3.11,<4"]
+build-backend = "flit_core.buildapi"
+
+[project]
+name = "simplefix"
+dynamic = ["version"]
+description = "Simple FIX Protocol implementation for Python"
+readme = "README.rst"
+authors = [{ name = "David Arnold", email = "d+simplefix@0x1.org" }]
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+keywords = ["fix", "fixprotocol", "trading", "tag-value"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Topic :: System :: Networking",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+]
+
+[project.urls]
+Homepage = "https://github.com/da4089/simplefix"
+Source = "https://github.com/da4089/simplefix"
+Documentation = "https://simplefix.readthedocs.io"
+Issues = "https://github.com/da4089/simplefix/issues"
+Changelog = "https://simplefix.readthedocs.io/en/latest/changes.html"
+
+[dependency-groups]
+dev = [
+    "check-wheel-contents",
+    "coverage",
+    "pre-commit",
+    "pytest",
+    "sphinx",
+    "twine",
+]
+
+[tool.flit.module]
+name = "simplefix"
+
+[tool.flit.sdist]
+include = [
+    "CONTRIBUTING.rst",
+    "NOTES.rst",
+    "doc/",
+    "test/",
+]
+exclude = [
+    "doc/_build/",
+    "**/__pycache__",
+    "**/*.pyc",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["test"]
+addopts = "-ra"
+
+[tool.coverage.run]
+source_pkgs = ["simplefix"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+# Branch coverage was 98.7% when this was set: don't let it drop.
+fail_under = 98
+
+[tool.black]
+line-length = 120
+target-version = ["py310"]
+# One-off investigation scripts: not maintained code.
+extend-exclude = "^/dev/"
+
+[tool.isort]
+profile = "black"
+line_length = 120
+known_first_party = ["simplefix"]
+extend_skip = ["dev"]
+
+# Read via the Flake8-pyproject plugin: flake8 itself ignores pyproject.toml.
+[tool.flake8]
+max-line-length = 120
+# Rules that conflict with black's formatting.
+extend-ignore = ["E203", "E701", "E704"]
+extend-exclude = ["dev", ".venv", "doc/_build"]
+# The package namespace re-exports its submodules' contents.
+per-file-ignores = ["simplefix/__init__.py: F401, F403"]

@@ -21,4 +21,3 @@ This package provides a *simple* implementation of the FIX
 application-layer protocol.  It does no socket handling, and does not
 implement FIX recovery or any message persistence.  It supports the
 creation, encoding, and decoding of FIX messages.
-

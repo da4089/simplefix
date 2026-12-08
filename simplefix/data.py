@@ -25,48 +25,48 @@
 
 # Raw data fields, as defined in FIX.5.0sp2 ep228.
 RAW_DATA = (
-    (90, 91),        # SecureData
-    (93, 89),        # Signature
-    (95, 96),        # RawData
-    (212, 213),      # XmlData
-    (348, 349),      # EncodedIssuer
-    (350, 351),      # EncodedSecurityDesc
-    (352, 353),      # EncodedListExecInst
-    (354, 355),      # EncodedText
-    (356, 357),      # EncodedSubject
-    (358, 359),      # EncodedHeadline
-    (360, 361),      # EncodedAllocText
-    (362, 363),      # EncodedUnderlyingIssuer
-    (364, 365),      # EncodedUnderlyingSecurityDesc
-    (445, 446),      # EncodedListStatusText
-    (618, 619),      # EncodedLegIssuer
-    (621, 622),      # EncodedLegSecurityDesc
-    (1277, 1278),    # DerivativeEncodedIssuer
-    (1280, 1281),    # DerivativeEncodedSecurityDesc
-    (1282, 1283),    # DerivativeSecurityXML
-    (1397, 1398),    # EncodedMktSegmDesc
-    (1401, 1402),    # EncryptedPassword
-    (1403, 1404),    # EncryptedNewPassword
-    (1468, 1469),    # EncodedSecurityListDesc
-    (1525, 1527),    # EncodedDocumentationText
-    (1578, 1579),    # EncodedEventText
-    (1620, 1621),    # InstrumentScopeEncodedSecurityDesc
-    (1664, 1665),    # EncodedRejectText
-    (1678, 1697),    # EncodedOptionExpirationDesc
-    (1733, 1734),    # EncodedFirmAllocText
-    (2072, 2073),    # EncodedUnderlyingEventText
-    (2074, 2075),    # EncodedLegEventText
-    (2179, 2180),    # EncodedLegOptionExpirationDesc
-    (2111, 2112),    # EncodedAttachment
-    (2287, 2288),    # EncodedUnderlyingOptionExpirationDate
-    (2351, 2352),    # EncodedComplianceText
-    (2372, 2371),    # EncodedTradeContinuationText
-    (2481, 2482),    # EncodedMDStatisticDesc
-    (2494, 2493),    # EncodedLegDocumentationText
-    (2522, 2521),    # EncodedWarningText
-    (2637, 2638),    # EncodedMiscFeeSubTypeDesc
-    (2651, 2652),    # EncodedCommissionDesc
-    (2665, 2666),    # EncodedAllocCommissionDesc
+    (90, 91),  # SecureData
+    (93, 89),  # Signature
+    (95, 96),  # RawData
+    (212, 213),  # XmlData
+    (348, 349),  # EncodedIssuer
+    (350, 351),  # EncodedSecurityDesc
+    (352, 353),  # EncodedListExecInst
+    (354, 355),  # EncodedText
+    (356, 357),  # EncodedSubject
+    (358, 359),  # EncodedHeadline
+    (360, 361),  # EncodedAllocText
+    (362, 363),  # EncodedUnderlyingIssuer
+    (364, 365),  # EncodedUnderlyingSecurityDesc
+    (445, 446),  # EncodedListStatusText
+    (618, 619),  # EncodedLegIssuer
+    (621, 622),  # EncodedLegSecurityDesc
+    (1277, 1278),  # DerivativeEncodedIssuer
+    (1280, 1281),  # DerivativeEncodedSecurityDesc
+    (1282, 1283),  # DerivativeSecurityXML
+    (1397, 1398),  # EncodedMktSegmDesc
+    (1401, 1402),  # EncryptedPassword
+    (1403, 1404),  # EncryptedNewPassword
+    (1468, 1469),  # EncodedSecurityListDesc
+    (1525, 1527),  # EncodedDocumentationText
+    (1578, 1579),  # EncodedEventText
+    (1620, 1621),  # InstrumentScopeEncodedSecurityDesc
+    (1664, 1665),  # EncodedRejectText
+    (1678, 1697),  # EncodedOptionExpirationDesc
+    (1733, 1734),  # EncodedFirmAllocText
+    (2072, 2073),  # EncodedUnderlyingEventText
+    (2074, 2075),  # EncodedLegEventText
+    (2179, 2180),  # EncodedLegOptionExpirationDesc
+    (2111, 2112),  # EncodedAttachment
+    (2287, 2288),  # EncodedUnderlyingOptionExpirationDate
+    (2351, 2352),  # EncodedComplianceText
+    (2372, 2371),  # EncodedTradeContinuationText
+    (2481, 2482),  # EncodedMDStatisticDesc
+    (2494, 2493),  # EncodedLegDocumentationText
+    (2522, 2521),  # EncodedWarningText
+    (2637, 2638),  # EncodedMiscFeeSubTypeDesc
+    (2651, 2652),  # EncodedCommissionDesc
+    (2665, 2666),  # EncodedAllocCommissionDesc
     (40004, 40005),  # EncodedAdditionalTermBondDesc
     (40008, 40009),  # EncodedAdditionalTermBondIssuer
     (40978, 40979),  # EncodedLegStreamText
@@ -91,7 +91,8 @@ RAW_DATA = (
     (41873, 41874),  # EncodedUnderlyingMarketDisruptionFallbackUnderlierSecDesc
     (41969, 41970),  # EncodedUnderlyingStreamCommodityDesc
     (42025, 42026),  # EncodedUnderlyingAdditionalTermBondIssuer
-    (42171, 42172))  # EncodedUnderlyingProvisionText
+    (42171, 42172),
+)  # EncodedUnderlyingProvisionText
 
 # Collection of tag numbers representing raw data fields.
 RAW_DATA_TAGS = [x[1] for x in RAW_DATA]
