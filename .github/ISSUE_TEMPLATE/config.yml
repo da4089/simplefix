@@ -1,0 +1,7 @@
+# Blank issues stay enabled, for feature requests and other topics that
+# don't fit the bug report form.
+blank_issues_enabled: true
+contact_links:
+  - name: Documentation
+    url: https://simplefix.readthedocs.io
+    about: The programmer's guide, including examples of creating and parsing messages.

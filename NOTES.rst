@@ -157,6 +157,56 @@ development tools with uv from `uv.lock`, and also treats Sphinx
 warnings as errors.
 
 
+Supporting Python Versions
+==========================
+
+The policy is in the Version Support section of README.rst: new Python
+versions are tested from their beta releases, and old versions are
+supported until one year after their end-of-life.  To find every place
+that names a Python version, run:
+
+.. code-block:: bash
+
+   git grep -nE "py3[0-9]{2}|3\.1[0-9]" -- ':!uv.lock' ':!doc/changes.rst'
+
+Testing a new version during its beta period:
+
+* Check that the tests pass: `uv run --isolated -p 3.X pytest`.
+* In `.github/workflows/build.yml`, add an Ubuntu job for it, allowed to
+  fail, e.g. a matrix `include` entry with `experimental: true`, and
+  `continue-on-error: ${{ matrix.experimental == true }}` on the job.
+
+When the new version is released:
+
+* `pyproject.toml`: add its `Programming Language :: Python :: 3.X`
+  classifier.
+* `.github/workflows/build.yml`: move it into the main
+  `python-version` list (removing the experimental job), and change the
+  newest-version Windows and macOS jobs to use it.
+* Check that the development tools install on it:
+  `uv sync --locked -p 3.X`.
+* Update the supported range in `doc/getting.rst` and CONTRIBUTING.rst,
+  and the version loop in this file.
+* Optionally, move the tool-running jobs (the `build`, `docs` and `lint`
+  jobs in the workflow, and `.readthedocs.yaml`) to a newer Python, once
+  Read the Docs and the tools support it.
+* Add an entry to doc/changes.rst.
+
+Dropping the oldest version (one year after its end-of-life):
+
+* `pyproject.toml`: raise `requires-python`, remove its classifier, and
+  raise black's `target-version`.  Remove any `python_version` markers in
+  the `dev` group that no longer matter.
+* Run `uv lock`, and commit `uv.lock`.
+* `.github/workflows/build.yml`: remove it from the `python-version`
+  list, and change the oldest-version Windows and macOS jobs to the new
+  oldest.
+* Update the Version Support section of README.rst (the new earliest
+  version and its dates), the supported range in `doc/getting.rst` and
+  CONTRIBUTING.rst, and the examples in this file.
+* Add an entry to doc/changes.rst.
+
+
 Publishing a Release
 ====================
 
