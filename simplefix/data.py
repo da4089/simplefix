@@ -23,7 +23,10 @@
 #
 ########################################################################
 
-# Raw data fields, as defined in FIX.5.0sp2 ep228.
+# Raw data fields: every field of type 'data' in FIX Latest, plus the
+# XMLData fields XmlData (213) and DerivativeSecurityXML (1283), each
+# with its Length field.  Checked against the FIX Trading Community's FIX Latest
+# Orchestra repository (OrchestraFIXLatest.xml), 2026-12.
 RAW_DATA = (
     (90, 91),  # SecureData
     (93, 89),  # Signature
@@ -67,6 +70,15 @@ RAW_DATA = (
     (2637, 2638),  # EncodedMiscFeeSubTypeDesc
     (2651, 2652),  # EncodedCommissionDesc
     (2665, 2666),  # EncodedAllocCommissionDesc
+    (2715, 2716),  # EncodedFinancialInstrumentFullName
+    (2718, 2719),  # EncodedLegFinancialInstrumentFullName
+    (2721, 2722),  # EncodedUnderlyingFinancialInstrumentFullName
+    (2797, 2798),  # EncodedMatchExceptionText
+    (2802, 2801),  # EncodedReplaceText
+    (2809, 2808),  # EncodedCancelText
+    (2815, 2814),  # EncodedPostTradePaymentDesc
+    (2971, 2972),  # EncodedSettlStatusReasonText
+    (3108, 3109),  # EncodedMDEntryStatusText
     (40004, 40005),  # EncodedAdditionalTermBondDesc
     (40008, 40009),  # EncodedAdditionalTermBondIssuer
     (40978, 40979),  # EncodedLegStreamText
@@ -92,6 +104,9 @@ RAW_DATA = (
     (41969, 41970),  # EncodedUnderlyingStreamCommodityDesc
     (42025, 42026),  # EncodedUnderlyingAdditionalTermBondIssuer
     (42171, 42172),  # EncodedUnderlyingProvisionText
+    (42451, 42452),  # LegPaymentStreamFormulaImage
+    (42652, 42653),  # PaymentStreamFormulaImage
+    (42947, 42948),  # UnderlyingPaymentStreamFormulaImage
 )
 
 # Collection of tag numbers representing raw data fields.
