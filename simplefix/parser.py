@@ -35,6 +35,9 @@ from .message import FixMessage, fix_val
 # By default, messages are terminated by the Checksum (10) tag.
 DEFAULT_STOP_TAG = 10
 
+# Default maximum size of a single message, in bytes (1 MiB).
+DEFAULT_MAX_MESSAGE_SIZE = 1024 * 1024
+
 
 class FixParser:
     """FIX protocol message parser.
@@ -58,6 +61,7 @@ class FixParser:
         strip_fields_before_begin_string: bool = True,
         stop_tag: int = DEFAULT_STOP_TAG,
         stop_byte: Optional[bytes] = None,
+        max_message_size: Optional[int] = DEFAULT_MAX_MESSAGE_SIZE,
     ):
         """Constructor.
 
@@ -72,6 +76,10 @@ class FixParser:
         setting is overridden by stop_byte.
         :param stop_byte: Byte that indicates end of message.  Typically
         CR or LF.  Setting this value overrides stop_tag.
+        :param max_message_size: Maximum size of a single message, in
+        bytes (default 1 MiB).  A larger message, or a raw data length
+        field announcing more data than this, raises
+        MessageTooLargeError.  None disables the limit.
         """
         # Copy raw field length tags.
         self.raw_len_tags = RAW_LEN_TAGS[:]
@@ -89,6 +97,9 @@ class FixParser:
         # Parsed length of data field.
         self.raw_len = 0
 
+        # Bytes of the current message moved from the buffer into pairs.
+        self.message_size = 0
+
         # Behaviour flags.
 
         # Stop tag (default).
@@ -105,6 +116,10 @@ class FixParser:
 
         # Discard any parsed fields prior to BeginString (8).
         self.strip_fields_before_begin_string = strip_fields_before_begin_string
+
+        # Maximum size of one message.
+        self.max_message_size = None
+        self.set_max_message_size(max_message_size)
 
         # Validate settings.
         if self.allow_missing_begin_string and self.strip_fields_before_begin_string:
@@ -174,6 +189,23 @@ class FixParser:
         also permitted.
         """
         self.strip_fields_before_begin_string = value
+
+    def set_max_message_size(self, value: Optional[int] = DEFAULT_MAX_MESSAGE_SIZE):
+        """Set the maximum size of a single message.
+
+        :param value: Maximum size in bytes, or None for no limit.
+        Defaults to 1 MiB.
+
+        This protects against a peer that sends a very large (or
+        endless) message, or a raw data length field announcing a
+        large amount of data, to exhaust memory.  If the limit is
+        exceeded, get_message() raises MessageTooLargeError.  The
+        parser state is then undefined: call reset(), or (better)
+        close the connection.
+        """
+        if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value <= 0):
+            raise errors.ParserConfigError(f"max_message_size must be a positive integer or None, not {value!r}")
+        self.max_message_size = value
 
     def set_message_terminator(self, tag=None, char=None):
         """Set the end-of-message detection scheme.
@@ -247,6 +279,7 @@ class FixParser:
         self.buf = b""
         self.pairs = []
         self.raw_len = 0
+        self.message_size = 0
 
     def append_buffer(self, buf):
         """Append a byte string to the parser buffer.
@@ -295,10 +328,11 @@ class FixParser:
                     tag_string = self.buf[start:point]
                     point += 1
 
-                    try:
-                        tag = int(tag_string)
-                    except ValueError as e:
-                        raise errors.TagNotNumberError(*e.args)
+                    if not tag_string.isdigit():
+                        raise errors.TagNotNumberError(f"Tag is not a number: {tag_string!r}")
+                    tag = int(tag_string)
+                    if tag == 0:
+                        raise errors.IllegalTagNumberError(f"Tag must be a positive integer: {tag_string!r}")
 
                     if tag in self.raw_data_tags and self.raw_len > 0:
                         # Try to extract the data value (and its SOH,
@@ -314,6 +348,7 @@ class FixParser:
 
                         # We've got enough buffer to extract the raw data value.
                         value = self.buf[point : point + self.raw_len]
+                        self.message_size += point + self.raw_len + 1
                         self.buf = self.buf[point + self.raw_len + 1 :]
                         self.raw_len = 0
                         point = 0
@@ -346,6 +381,10 @@ class FixParser:
                     if not self.allow_empty_values and len(value) == 0:
                         raise errors.EmptyValueError(tag)
 
+                    if tag == 8 and self.strip_fields_before_begin_string:
+                        # Junk fields before BeginString are discarded.
+                        self.message_size = 0
+                    self.message_size += point + 1
                     self.pairs.append((tag, value))
                     self.buf = self.buf[point + 1 :]
 
@@ -360,10 +399,17 @@ class FixParser:
 
                     # If this was a raw data length tag, save the length value.
                     if tag in self.raw_len_tags:
-                        try:
-                            self.raw_len = int(value)
-                        except ValueError as e:
-                            raise errors.RawLengthNotNumberError(*e.args)
+                        if not value.isdigit():
+                            raise errors.RawLengthNotNumberError(f"Raw data length is not a number: {value!r}")
+                        self.raw_len = int(value)
+                        if (
+                            self.max_message_size is not None
+                            and self.message_size + self.raw_len > self.max_message_size
+                        ):
+                            raise errors.MessageTooLargeError(
+                                f"Raw data length {self.raw_len} (tag {tag}) exceeds "
+                                f"maximum message size of {self.max_message_size} bytes"
+                            )
 
                     # Reset to look for next tag.
                     point = 0
@@ -380,6 +426,16 @@ class FixParser:
         # and have either a) run of of buffer, b) hit the end-of-message
         # character, or c) seen the end-of-message tag (and value).
 
+        # Check the size of the message so far.  If the message is
+        # incomplete, the rest of the buffer is part of it.
+        complete = eom or (len(self.pairs) > 0 and self.pairs[-1][0] == self.stop_tag)
+        if self.max_message_size is not None:
+            size = self.message_size if complete else self.message_size + len(self.buf)
+            if size > self.max_message_size:
+                raise errors.MessageTooLargeError(
+                    f"Message exceeds maximum message size of {self.max_message_size} bytes"
+                )
+
         # No pairs, so no message, so just return None.
         if len(self.pairs) == 0:
             return None
@@ -391,6 +447,7 @@ class FixParser:
                 self.pairs.pop(0)
 
             if len(self.pairs) == 0:
+                self.message_size = 0
                 return None
 
         # Check first pair is FIX BeginString.
@@ -404,10 +461,11 @@ class FixParser:
             return None
 
         # Extract message.
-        m = FixMessage()
+        m = FixMessage(validate=False)
         for tag, value in self.pairs:
             m.append_pair(tag, value)
         self.pairs = []
+        self.message_size = 0
 
         return m
 

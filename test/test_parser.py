@@ -26,6 +26,7 @@
 import pytest
 
 from simplefix import SOH_STR, FixMessage, FixParser, errors
+from simplefix.parser import DEFAULT_MAX_MESSAGE_SIZE
 
 
 def test_parse_empty_string():
@@ -662,3 +663,202 @@ def test_raw_data_41101_41102():
     assert msg.get(41102) == raw
     assert msg.get(58) is None
     assert msg.get(20000) == b"after"
+
+
+# Strict parsing of tags and raw data lengths.
+
+
+@pytest.mark.parametrize("tag", [b" 35", b"35 ", b"+35", b"-35", b"3_5", b"3a", b""])
+def test_tag_not_digits(tag):
+    """Tags must be made only of ASCII digits."""
+    p = FixParser()
+    p.append_buffer(b"8=FIX.4.2\x019=5\x01" + tag + b"=D\x0110=000\x01")
+    with pytest.raises(errors.TagNotNumberError) as info:
+        p.get_message()
+    assert type(info.value) is errors.TagNotNumberError
+
+
+def test_tag_with_space_and_plus():
+    """The original report: b' 35' and b'+10' were parsed as tags 35 and 10."""
+    p = FixParser()
+    p.append_buffer(b"8=FIX.4.2\x01 35=0\x01+10=1\x01")
+    with pytest.raises(errors.TagNotNumberError):
+        p.get_message()
+
+
+def test_tag_zero():
+    """Tag 0 raises IllegalTagNumberError."""
+    p = FixParser()
+    p.append_buffer(b"8=FIX.4.2\x019=5\x0135=D\x0100=x\x0110=000\x01")
+    with pytest.raises(errors.IllegalTagNumberError):
+        p.get_message()
+
+
+def test_tag_leading_zeros_accepted():
+    """The parser accepts tags with leading zeros, as their number."""
+    p = FixParser()
+    p.append_buffer(b"8=FIX.4.2\x019=5\x01035=D\x010058=hi\x0110=000\x01")
+    m = p.get_message()
+    assert m.get(35) == b"D"
+    assert m.get(58) == b"hi"
+
+
+@pytest.mark.parametrize("length", [b" 5", b"+5", b"-5", b"5_0", b"5 ", b"x"])
+def test_raw_length_not_digits(length):
+    """Raw data lengths must be made only of ASCII digits."""
+    p = FixParser()
+    p.append_buffer(b"8=FIX.4.2\x019=5\x0135=D\x0195=" + length + b"\x0196=hello\x0110=000\x01")
+    with pytest.raises(errors.RawLengthNotNumberError):
+        p.get_message()
+
+
+# Maximum message size.
+
+
+def _message(text=b"hello", raw=None):
+    """Encode a small message, optionally with raw data."""
+    m = FixMessage()
+    m.append_pair(8, "FIX.4.2")
+    m.append_pair(35, "D")
+    m.append_pair(58, text)
+    if raw is not None:
+        m.append_data(95, 96, raw)
+    return m.encode()
+
+
+def test_max_message_size_default():
+    """The default limit is 1 MiB."""
+    assert DEFAULT_MAX_MESSAGE_SIZE == 1024 * 1024
+    assert FixParser().max_message_size == 1024 * 1024
+
+
+def test_max_message_size_exact():
+    """A complete message exactly at the limit is accepted; one byte more isn't."""
+    buf = _message()
+    p = FixParser(max_message_size=len(buf))
+    p.append_buffer(buf)
+    assert p.get_message().get(58) == b"hello"
+
+    p = FixParser(max_message_size=len(buf) - 1)
+    p.append_buffer(buf)
+    with pytest.raises(errors.MessageTooLargeError):
+        p.get_message()
+
+
+def test_max_message_size_raw_length():
+    """A huge raw data length is rejected at once, without waiting for the data."""
+    p = FixParser()
+    p.append_buffer(b"8=FIX.4.2\x019=5\x0135=D\x0195=999999999\x0196=")
+    with pytest.raises(errors.MessageTooLargeError):
+        p.get_message()
+
+
+def test_max_message_size_endless_tag():
+    """A tag that never reaches '=' is rejected once it passes the limit."""
+    p = FixParser(max_message_size=1000)
+    p.append_buffer(b"8=FIX.4.2\x01")
+    p.append_buffer(b"1" * 900)
+    assert p.get_message() is None
+    p.append_buffer(b"1" * 200)
+    with pytest.raises(errors.MessageTooLargeError):
+        p.get_message()
+
+
+def test_max_message_size_endless_junk():
+    """Bytes before any BeginString count too."""
+    p = FixParser(max_message_size=1000)
+    p.append_buffer(b"1" * 1001)
+    with pytest.raises(errors.MessageTooLargeError):
+        p.get_message()
+
+
+def test_max_message_size_no_checksum():
+    """A message that never reaches 10= is rejected once it passes the limit."""
+    p = FixParser(max_message_size=1000)
+    p.append_buffer(b"8=FIX.4.2\x019=5\x0135=D\x01")  # 19 bytes
+    for _ in range(22):  # 44 bytes each: 987 bytes in total
+        p.append_buffer(b"58=" + b"x" * 40 + b"\x01")
+        assert p.get_message() is None
+    p.append_buffer(b"58=" + b"x" * 40 + b"\x01")
+    with pytest.raises(errors.MessageTooLargeError):
+        p.get_message()
+
+
+def test_max_message_size_raw_length_counts_earlier_fields():
+    """The raw data length check includes the fields before it."""
+    head = b"8=FIX.4.2\x019=5\x0135=D\x0195=900\x01"  # 26 bytes
+    p = FixParser(max_message_size=926)
+    p.append_buffer(head + b"96=" + b"x" * 500)
+    assert p.get_message() is None
+    p.append_buffer(b"x" * 400 + b"\x0110=000\x01")
+    with pytest.raises(errors.MessageTooLargeError):
+        p.get_message()  # 26 + 904 + 7 bytes: complete, but too large
+
+    p = FixParser(max_message_size=925)
+    p.append_buffer(head)
+    with pytest.raises(errors.MessageTooLargeError):
+        p.get_message()  # 26 + 900 announced
+
+
+def test_max_message_size_per_message():
+    """The limit applies to each message, not to the whole buffer."""
+    buf = _message()
+    p = FixParser(max_message_size=len(buf))
+    p.append_buffer(buf * 100)
+    for _ in range(100):
+        assert p.get_message() is not None
+    assert p.get_message() is None
+
+
+def test_max_message_size_junk_not_counted():
+    """Junk fields before BeginString don't count towards the next message."""
+    buf = _message()
+    p = FixParser(max_message_size=len(buf))
+    p.append_buffer(b"1=junk\x01" * 10 + buf)
+    assert p.get_message().get(58) == b"hello"
+
+
+def test_max_message_size_large_raw_data():
+    """Messages over 1 MiB need a larger limit, or None."""
+    buf = _message(raw=b"x" * (1024 * 1024))
+    p = FixParser()
+    p.append_buffer(buf)
+    with pytest.raises(errors.MessageTooLargeError):
+        p.get_message()
+
+    for limit in (2 * 1024 * 1024, None):
+        p = FixParser(max_message_size=limit)
+        p.append_buffer(buf)
+        assert len(p.get_message().get(96)) == 1024 * 1024
+
+
+def test_max_message_size_reset():
+    """After the error, reset() lets the parser carry on."""
+    p = FixParser(max_message_size=100)
+    p.append_buffer(b"8=FIX.4.2\x01" + b"1" * 200)
+    with pytest.raises(errors.MessageTooLargeError):
+        p.get_message()
+    p.reset()
+    assert p.message_size == 0
+    p.append_buffer(_message())
+    assert p.get_message().get(58) == b"hello"
+
+
+def test_set_max_message_size():
+    """The limit can be changed and removed after construction."""
+    p = FixParser()
+    p.set_max_message_size(10)
+    assert p.max_message_size == 10
+    p.set_max_message_size(None)
+    assert p.max_message_size is None
+    p.set_max_message_size()
+    assert p.max_message_size == 1024 * 1024
+
+
+@pytest.mark.parametrize("value", [0, -1, True, 1.5, "10"])
+def test_max_message_size_bad_config(value):
+    """The limit must be a positive integer or None."""
+    with pytest.raises(errors.ParserConfigError):
+        FixParser(max_message_size=value)
+    with pytest.raises(errors.ParserConfigError):
+        FixParser().set_max_message_size(value)
