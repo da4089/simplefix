@@ -862,3 +862,29 @@ def test_intenum_value():
     m.append_pair(TagEnum.MsgType, b"D")
     b = m.encode(raw=True)
     assert b == b"35=D\x01"
+
+
+@pytest.mark.parametrize("value", [bytearray(b"a\x00b\xff"), memoryview(b"a\x00b\xff")])
+def test_val_bytes_like(value):
+    """bytearray and memoryview values are used as bytes, not as their repr."""
+    assert fix_val(value) == b"a\x00b\xff"
+    assert type(fix_val(value)) is bytes
+
+    m = FixMessage()
+    m.append_pair(58, value)
+    assert m.get(58) == b"a\x00b\xff"
+
+
+def test_str_utf8():
+    """String values are UTF-8 encoded, so str() decodes them as UTF-8."""
+    msg = FixMessage()
+    msg.append_pair(58, "café ☕")
+    assert str(msg) == "58=café ☕"
+
+
+def test_to_string_invalid_utf8():
+    """Bytes that aren't valid UTF-8 (e.g. binary raw data) are shown escaped."""
+    msg = FixMessage()
+    msg.append_data(95, 96, b"\xff\x00raw\x01")
+    msg.append_pair(58, "ok")
+    assert msg.to_string() == "95=6|96=\\xff\x00raw\x01|58=ok"
