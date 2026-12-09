@@ -111,6 +111,11 @@ v1.0.18
   calculated and received values and the parsed message as attributes;
   the message is removed from the buffer, so parsing can continue with
   the next one.
+* Added the 12 data fields from later FIX Latest extension packs to the
+  parser's raw data table, so their values can contain SOH: 2716, 2719,
+  2722, 2798, 2801, 2808, 2814, 2972, 3109, 42452, 42653 and 42948
+  (each with its length field, as listed in the FIX Latest Orchestra
+  repository).
 
 v1.0.17 (2023-09-12)
 --------------------

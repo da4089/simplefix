@@ -26,6 +26,7 @@
 import pytest
 
 from simplefix import SOH_STR, FixMessage, FixParser, errors
+from simplefix.data import RAW_DATA
 from simplefix.parser import DEFAULT_MAX_MESSAGE_SIZE
 
 
@@ -637,32 +638,28 @@ def test_raw_data_ending_on_packet_boundary():
 
 def test_raw_data_table_pairs():
     """Each raw data (length, data) pair uses two different tags, and no tag is reused."""
-    from simplefix.data import RAW_DATA
-
     for length_tag, data_tag in RAW_DATA:
         assert length_tag != data_tag, (length_tag, data_tag)
     tags = [tag for pair in RAW_DATA for tag in pair]
     assert len(tags) == len(set(tags))
 
 
-def test_raw_data_41101_41102():
-    """EncodedMarketDisruptionFallbackUnderlierSecurityDesc (41102) is raw data, with its length in 41101."""
-    raw = b"desc\x0158=not a field"
-
-    pkt = FixMessage()
-    pkt.append_pair(8, "FIX.4.4")
-    pkt.append_pair(35, "AE")
-    pkt.append_data(41101, 41102, raw)
-    pkt.append_pair(20000, "after")
-    parser = FixParser()
-    parser.append_buffer(pkt.encode())
-    msg = parser.get_message()
-
-    assert msg is not None
-    assert msg.get(41101) == str(len(raw)).encode()
-    assert msg.get(41102) == raw
-    assert msg.get(58) is None
-    assert msg.get(20000) == b"after"
+@pytest.mark.parametrize("length_tag, data_tag", RAW_DATA)
+def test_raw_data_table_round_trip(length_tag, data_tag):
+    """Every raw data field's value may contain SOH and '10=' when parsed."""
+    raw = b"x\x0158=not a field\x0110=000\x01y"
+    m = FixMessage()
+    m.append_pair(8, "FIX.4.4")
+    m.append_pair(35, "D")
+    m.append_data(length_tag, data_tag, raw)
+    m.append_pair(20000, "after")
+    p = FixParser()
+    p.append_buffer(m.encode())
+    parsed = p.get_message()
+    assert parsed.get(length_tag) == str(len(raw)).encode()
+    assert parsed.get(data_tag) == raw
+    assert parsed.get(58) is None
+    assert parsed.get(20000) == b"after"
 
 
 # Strict parsing of tags and raw data lengths.
