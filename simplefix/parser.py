@@ -45,9 +45,10 @@ class FixParser:
     This class translates FIX application messages in raw (wire)
     format into instance of the FixMessage class.
 
-    It does not perform any validation of the fields, their presence
-    or absence in a particular message, the data types of fields, or
-    the values of enumerations.
+    It can optionally check each message's BodyLength (9) and
+    CheckSum (10) values, but it does not otherwise validate the
+    fields, their presence or absence in a particular message, the
+    data types of fields, or the values of enumerations.
 
     It is suitable for streaming processing, accumulating byte data
     from a network connection, and returning complete messages as they
@@ -62,6 +63,8 @@ class FixParser:
         stop_tag: int = DEFAULT_STOP_TAG,
         stop_byte: Optional[bytes] = None,
         max_message_size: Optional[int] = DEFAULT_MAX_MESSAGE_SIZE,
+        validate_checksum: bool = False,
+        validate_body_length: bool = False,
     ):
         """Constructor.
 
@@ -80,6 +83,12 @@ class FixParser:
         bytes (default 1 MiB).  A larger message, or a raw data length
         field announcing more data than this, raises
         MessageTooLargeError.  None disables the limit.
+        :param validate_checksum: If set, check each message's
+        CheckSum (10) field, raising BadChecksumValueError if it is
+        wrong, badly formatted, or missing.
+        :param validate_body_length: If set, check each message's
+        BodyLength (9) field, raising BadMessageLengthError if it is
+        wrong, badly formatted, missing, or misplaced.
         """
         # Copy raw field length tags.
         self.raw_len_tags = RAW_LEN_TAGS[:]
@@ -99,6 +108,10 @@ class FixParser:
 
         # Bytes of the current message moved from the buffer into pairs.
         self.message_size = 0
+
+        # For each parsed pair: its size on the wire, and the sum of
+        # its bytes (used to check BodyLength and CheckSum).
+        self.pair_sizes = []
 
         # Behaviour flags.
 
@@ -120,6 +133,10 @@ class FixParser:
         # Maximum size of one message.
         self.max_message_size = None
         self.set_max_message_size(max_message_size)
+
+        # Check CheckSum (10) and BodyLength (9) values.
+        self.validate_checksum = validate_checksum
+        self.validate_body_length = validate_body_length
 
         # Validate settings.
         if self.allow_missing_begin_string and self.strip_fields_before_begin_string:
@@ -207,6 +224,44 @@ class FixParser:
             raise errors.ParserConfigError(f"max_message_size must be a positive integer or None, not {value!r}")
         self.max_message_size = value
 
+    def set_validate_checksum(self, value: bool = True):
+        """Check the CheckSum (10) field of each message.
+
+        :param value: If True, check the CheckSum; if False, don't.
+
+        The CheckSum must be the last field in the message: three
+        digits, giving the sum of all the bytes before it (from the
+        start of the BeginString (8) field), modulo 256.  If it is
+        wrong, badly formatted, or missing, get_message() raises
+        BadChecksumValueError.  The message is removed from the buffer
+        and attached to the exception (as its 'message' attribute), so
+        the next call to get_message() continues with the following
+        message.
+
+        Off by default.
+        """
+        self.validate_checksum = value
+
+    def set_validate_body_length(self, value: bool = True):
+        """Check the BodyLength (9) field of each message.
+
+        :param value: If True, check the BodyLength; if False, don't.
+
+        The BodyLength must immediately follow the BeginString (8)
+        field (or be the first field, if the BeginString is allowed to
+        be missing), and give the number of bytes after it, up to and
+        including the SOH before the CheckSum (10) field (or to the end
+        of the message, if there is no CheckSum).  If it is wrong,
+        badly formatted, missing, or misplaced, get_message() raises
+        BadMessageLengthError.  The message is removed from the buffer
+        and attached to the exception (as its 'message' attribute), so
+        the next call to get_message() continues with the following
+        message.
+
+        Off by default.
+        """
+        self.validate_body_length = value
+
     def set_message_terminator(self, tag=None, char=None):
         """Set the end-of-message detection scheme.
 
@@ -278,6 +333,7 @@ class FixParser:
         """
         self.buf = b""
         self.pairs = []
+        self.pair_sizes = []
         self.raw_len = 0
         self.message_size = 0
 
@@ -348,8 +404,10 @@ class FixParser:
 
                         # We've got enough buffer to extract the raw data value.
                         value = self.buf[point : point + self.raw_len]
-                        self.message_size += point + self.raw_len + 1
-                        self.buf = self.buf[point + self.raw_len + 1 :]
+                        consumed = point + self.raw_len + 1
+                        self.message_size += consumed
+                        self.pair_sizes.append((consumed, sum(self.buf[:consumed])))
+                        self.buf = self.buf[consumed:]
                         self.raw_len = 0
                         point = 0
 
@@ -385,6 +443,7 @@ class FixParser:
                         # Junk fields before BeginString are discarded.
                         self.message_size = 0
                     self.message_size += point + 1
+                    self.pair_sizes.append((point + 1, sum(self.buf[: point + 1])))
                     self.pairs.append((tag, value))
                     self.buf = self.buf[point + 1 :]
 
@@ -442,9 +501,10 @@ class FixParser:
 
         # Strip leading junk pairs.
         if self.strip_fields_before_begin_string:
-            while self.pairs and self.pairs[0][0] != 8:
-                # Discard pairs until we find the beginning of a message.
-                self.pairs.pop(0)
+            # Discard pairs until we find the beginning of a message.
+            first = next((i for i, (tag, _) in enumerate(self.pairs) if tag == 8), len(self.pairs))
+            del self.pairs[:first]
+            del self.pair_sizes[:first]
 
             if len(self.pairs) == 0:
                 self.message_size = 0
@@ -464,10 +524,56 @@ class FixParser:
         m = FixMessage(validate=False)
         for tag, value in self.pairs:
             m.append_pair(tag, value)
+        pairs, sizes = self.pairs, self.pair_sizes
         self.pairs = []
+        self.pair_sizes = []
         self.message_size = 0
 
+        if self.validate_body_length:
+            self._check_body_length(pairs, sizes, m)
+        if self.validate_checksum:
+            self._check_checksum(pairs, sizes, m)
+
         return m
+
+    @staticmethod
+    def _check_body_length(pairs, sizes, m):
+        """(Internal) Check the BodyLength (9) field of a parsed message."""
+        index = 1 if pairs[0][0] == 8 else 0
+        if len(pairs) <= index or pairs[index][0] != 9:
+            raise errors.BadMessageLengthError(
+                "BodyLength (9) is missing, or doesn't immediately follow BeginString (8)", message=m
+            )
+
+        end = len(pairs) - 1 if pairs[-1][0] == 10 else len(pairs)
+        expected = sum(size for size, _ in sizes[index + 1 : end])
+        received = pairs[index][1]
+        if not received.isdigit() or int(received) != expected:
+            raise errors.BadMessageLengthError(
+                f"BodyLength (9) is {received!r}, but the body is {expected} bytes",
+                expected=expected,
+                received=received,
+                message=m,
+            )
+
+    @staticmethod
+    def _check_checksum(pairs, sizes, m):
+        """(Internal) Check the CheckSum (10) field of a parsed message."""
+        if pairs[-1][0] != 10:
+            expected = sum(total for _, total in sizes) % 256
+            raise errors.BadChecksumValueError(
+                "CheckSum (10) is missing, or isn't the last field", expected=expected, message=m
+            )
+
+        expected = sum(total for _, total in sizes[:-1]) % 256
+        received = pairs[-1][1]
+        if len(received) != 3 or not received.isdigit() or int(received) != expected:
+            raise errors.BadChecksumValueError(
+                f"CheckSum (10) is {received!r}, but should be {expected:03}",
+                expected=expected,
+                received=received,
+                message=m,
+            )
 
 
 ########################################################################

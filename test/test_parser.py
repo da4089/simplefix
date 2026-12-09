@@ -862,3 +862,239 @@ def test_max_message_size_bad_config(value):
         FixParser(max_message_size=value)
     with pytest.raises(errors.ParserConfigError):
         FixParser().set_max_message_size(value)
+
+
+# CheckSum (10) and BodyLength (9) checks.
+
+
+def _encoded(text="hello", raw=None):
+    """Encode a correct message, optionally with raw data."""
+    m = FixMessage()
+    m.append_pair(8, "FIX.4.2")
+    m.append_pair(35, "D")
+    m.append_pair(58, text)
+    if raw is not None:
+        m.append_data(95, 96, raw)
+    return m.encode()
+
+
+def _replace(buf, tag, value):
+    """Replace the value of a field in an encoded message."""
+    start = buf.index(b"\x01" + tag + b"=") + len(tag) + 2 if not buf.startswith(tag + b"=") else len(tag) + 1
+    end = buf.index(b"\x01", start)
+    return buf[:start] + value + buf[end:]
+
+
+def _checking_parser(**kwargs):
+    """A parser that checks both CheckSum and BodyLength."""
+    return FixParser(validate_checksum=True, validate_body_length=True, **kwargs)
+
+
+def test_checks_off_by_default():
+    """Neither check is on by default, so wrong values are accepted."""
+    p = FixParser()
+    assert p.validate_checksum is False
+    assert p.validate_body_length is False
+    buf = _replace(_replace(_encoded(), b"10", b"000"), b"9", b"99")
+    p.append_buffer(buf)
+    assert p.get_message().get(58) == b"hello"
+
+
+@pytest.mark.parametrize("text", ["hello", "x" * 500, "café ☕"])
+def test_checks_pass(text):
+    """Correct messages pass both checks."""
+    p = _checking_parser()
+    p.append_buffer(_encoded(text))
+    assert p.get_message().get(58) == text.encode()
+
+
+def test_checks_pass_raw_data():
+    """Raw data, including SOH and '10=', is counted correctly."""
+    p = _checking_parser()
+    p.append_buffer(_encoded(raw=b"a\x0110=000\x01b"))
+    assert p.get_message().get(96) == b"a\x0110=000\x01b"
+
+
+def test_checks_pass_many_messages_and_junk():
+    """Each message is checked separately; junk before BeginString isn't counted."""
+    p = _checking_parser()
+    p.append_buffer(b"1=junk\x01" + _encoded("one") + b"2=junk\x01" + _encoded("two"))
+    assert p.get_message().get(58) == b"one"
+    assert p.get_message().get(58) == b"two"
+    assert p.get_message() is None
+
+
+def test_checks_pass_fragmented():
+    """Messages delivered a byte at a time are checked correctly."""
+    p = _checking_parser()
+    buf = _encoded(raw=b"a\x01b")
+    for i in range(len(buf) - 1):
+        p.append_buffer(buf[i : i + 1])
+        assert p.get_message() is None
+    p.append_buffer(buf[-1:])
+    assert p.get_message().get(96) == b"a\x01b"
+
+
+def test_checks_pass_stop_byte():
+    """With a stop byte, a correct message passes."""
+    p = _checking_parser(stop_byte=b"\n")
+    p.append_buffer(_encoded() + b"\n")
+    assert p.get_message().get(58) == b"hello"
+
+
+def test_checksum_wrong():
+    """A wrong CheckSum raises, with the details, and parsing carries on."""
+    good = _encoded()
+    actual = int(good[-4:-1])
+    bad = _replace(good, b"10", b"%03d" % ((actual + 1) % 256))
+    p = FixParser(validate_checksum=True)
+    p.append_buffer(bad + _encoded("next"))
+    with pytest.raises(errors.BadChecksumValueError) as info:
+        p.get_message()
+    assert info.value.expected == actual
+    assert info.value.received == b"%03d" % ((actual + 1) % 256)
+    assert info.value.message.get(58) == b"hello"
+    assert p.get_message().get(58) == b"next"
+
+
+@pytest.mark.parametrize("value", [b"0", b"00", b"0000", b"+12", b" 12", b"abc"])
+def test_checksum_badly_formatted(value):
+    """The CheckSum must be exactly three digits."""
+    p = FixParser(validate_checksum=True, allow_empty_values=True)
+    p.append_buffer(_replace(_encoded(), b"10", value))
+    with pytest.raises(errors.BadChecksumValueError) as info:
+        p.get_message()
+    assert info.value.received == value
+
+
+def test_checksum_not_zero_padded():
+    """A numerically correct CheckSum without its leading zeros is rejected."""
+    m = FixMessage()
+    for tag, value in ((8, "FIX.4.2"), (35, "D"), (58, "x")):
+        m.append_pair(tag, value)
+    for text in ("x", "xx", "xxx", "xxxx", "a", "b", "c", "d", "e"):
+        m.pairs[-1] = (b"58", text.encode())
+        buf = m.encode()
+        if buf[-4:-1].startswith(b"0"):
+            break
+    else:
+        pytest.fail("no message with a zero-padded checksum")
+    p = FixParser(validate_checksum=True)
+    p.append_buffer(_replace(buf, b"10", buf[-4:-1].lstrip(b"0") or b"0"))
+    with pytest.raises(errors.BadChecksumValueError):
+        p.get_message()
+
+
+def test_checksum_missing():
+    """With a stop byte and no CheckSum field, the CheckSum check fails."""
+    p = FixParser(validate_checksum=True, stop_byte=b"\n")
+    p.append_buffer(b"8=FIX.4.2\x019=5\x0135=D\x01\n")
+    with pytest.raises(errors.BadChecksumValueError) as info:
+        p.get_message()
+    assert info.value.received is None
+    assert info.value.expected == sum(b"8=FIX.4.2\x019=5\x0135=D\x01") % 256
+
+
+def test_checksum_not_last():
+    """With only a stop byte ending messages, a field after the CheckSum fails the check."""
+    p = FixParser(validate_checksum=True, stop_byte=b"\n", stop_tag=None)
+    p.append_buffer(_encoded() + b"58=late\x01\n")
+    with pytest.raises(errors.BadChecksumValueError):
+        p.get_message()
+
+
+def test_body_length_wrong():
+    """A wrong BodyLength raises, with the details, and parsing carries on."""
+    good = _encoded()
+    actual = int(good.split(b"\x01")[1][2:])
+    p = FixParser(validate_body_length=True)
+    p.append_buffer(_replace(good, b"9", str(actual + 1).encode()) + _encoded("next"))
+    with pytest.raises(errors.BadMessageLengthError) as info:
+        p.get_message()
+    assert info.value.expected == actual
+    assert info.value.received == str(actual + 1).encode()
+    assert info.value.message.get(58) == b"hello"
+    assert p.get_message().get(58) == b"next"
+
+
+@pytest.mark.parametrize("value", [b"+19", b" 19", b"19 ", b"abc", b"-1"])
+def test_body_length_badly_formatted(value):
+    """The BodyLength must be made of digits."""
+    p = FixParser(validate_body_length=True)
+    p.append_buffer(_replace(_encoded(), b"9", value))
+    with pytest.raises(errors.BadMessageLengthError) as info:
+        p.get_message()
+    assert info.value.received == value
+
+
+def test_body_length_missing():
+    """A message without BodyLength fails the check."""
+    p = FixParser(validate_body_length=True)
+    p.append_buffer(b"8=FIX.4.2\x0135=D\x0110=000\x01")
+    with pytest.raises(errors.BadMessageLengthError) as info:
+        p.get_message()
+    assert info.value.expected is None
+    assert info.value.received is None
+
+
+def test_body_length_misplaced():
+    """BodyLength must immediately follow BeginString."""
+    p = FixParser(validate_body_length=True)
+    p.append_buffer(b"8=FIX.4.2\x0135=D\x019=5\x0110=000\x01")
+    with pytest.raises(errors.BadMessageLengthError):
+        p.get_message()
+
+
+def test_body_length_without_begin_string():
+    """If BeginString is allowed to be missing, BodyLength may come first."""
+    body = b"35=D\x0158=hi\x01"
+    buf = b"9=" + str(len(body)).encode() + b"\x01" + body + b"10=000\x01"
+    p = FixParser(validate_body_length=True, allow_missing_begin_string=True, strip_fields_before_begin_string=False)
+    p.append_buffer(buf)
+    assert p.get_message().get(58) == b"hi"
+
+
+def test_body_length_without_checksum():
+    """Without a CheckSum field (stop byte mode), the body runs to the end."""
+    body = b"35=D\x0158=hi\x01"
+    p = FixParser(validate_body_length=True, stop_byte=b"\n")
+    p.append_buffer(b"8=FIX.4.2\x019=" + str(len(body)).encode() + b"\x01" + body + b"\n")
+    assert p.get_message().get(58) == b"hi"
+
+
+def test_both_wrong_body_length_first():
+    """If both values are wrong, the BodyLength error is raised."""
+    p = _checking_parser()
+    p.append_buffer(_replace(_replace(_encoded(), b"10", b"000"), b"9", b"99"))
+    with pytest.raises(errors.BadMessageLengthError):
+        p.get_message()
+
+
+def test_check_errors_are_parsing_errors():
+    """Both check errors are ParsingErrors, with default attributes."""
+    for cls in (errors.BadChecksumValueError, errors.BadMessageLengthError):
+        assert issubclass(cls, errors.ParsingError)
+        e = cls("text")
+        assert str(e) == "text"
+        assert (e.expected, e.received, e.message) == (None, None, None)
+
+
+def test_check_setters():
+    """The checks can be turned on and off after construction."""
+    p = FixParser()
+    p.set_validate_checksum()
+    p.set_validate_body_length()
+    assert p.validate_checksum and p.validate_body_length
+    p.set_validate_checksum(False)
+    p.set_validate_body_length(False)
+    assert not p.validate_checksum and not p.validate_body_length
+
+
+def test_reset_clears_pair_sizes():
+    """reset() discards the sizes of fields parsed so far."""
+    p = _checking_parser()
+    p.append_buffer(b"8=FIX.4.2\x019=5\x01")
+    assert p.get_message() is None
+    p.reset()
+    p.append_buffer(_encoded())
+    assert p.get_message().get(58) == b"hello"

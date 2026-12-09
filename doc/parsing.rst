@@ -190,6 +190,62 @@ or
     parser = simplefix.FixParser()
     parser.set_max_message_size(None)
 
+CheckSum and BodyLength Checks
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+By default, the parser doesn't check the *BodyLength(9)* and
+*CheckSum(10)* values of the messages it parses.  These options turn on
+those checks:
+
+* ``validate_body_length``: the *BodyLength(9)* field must immediately
+  follow the *BeginString(8)* field (or be the first field, if the
+  *BeginString(8)* is allowed to be missing), and give the number of
+  bytes after it, up to and including the ``SOH`` before the
+  *CheckSum(10)* field.  If it doesn't, ``get_message()`` raises
+  ``BadMessageLengthError``.
+
+* ``validate_checksum``: the *CheckSum(10)* field must be the last field
+  of the message, and be exactly three digits, giving the sum of all
+  the bytes before it, modulo 256.  If it isn't, ``get_message()``
+  raises ``BadChecksumValueError``.
+
+If both values are wrong, ``BadMessageLengthError`` is raised.
+
+.. index:: FixParser, validate_checksum, validate_body_length
+
+.. code-block:: python
+    :linenos:
+
+    parser = simplefix.FixParser(validate_checksum=True,
+                                 validate_body_length=True)
+
+or
+
+.. index:: FixParser, set_validate_checksum, set_validate_body_length
+
+.. code-block:: python
+    :linenos:
+
+    parser = simplefix.FixParser()
+    parser.set_validate_checksum(True)
+    parser.set_validate_body_length(True)
+
+When a check fails, the message has already been removed from the
+parser's buffer, so the next call to ``get_message()`` continues with
+the following message.  The exception's ``message`` attribute holds the
+parsed message, and its ``expected`` and ``received`` attributes hold
+the calculated value (an ``int``) and the value in the message (as
+``bytes``).  Either is ``None`` if it isn't available: for example,
+``received`` is ``None`` if the field is missing.
+
+.. code-block:: python
+    :linenos:
+
+    try:
+        message = parser.get_message()
+    except simplefix.errors.BadChecksumValueError as e:
+        log.warning("Bad CheckSum: expected %03d, received %r",
+                    e.expected, e.received)
+
 Parser Errors
 .............
 
@@ -206,6 +262,21 @@ if any configured validation checks fail, the parser will raise an
 exception to report the problem.
 
 Possible exceptions are:
+
+.. index:: validate_checksum, CheckSum
+
+.. py:exception:: BadChecksumValueError
+
+    With the ``validate_checksum`` option set, the *CheckSum(10)* value
+    of a message was wrong, badly formatted, or missing.
+
+.. index:: validate_body_length, BodyLength
+
+.. py:exception:: BadMessageLengthError
+
+    With the ``validate_body_length`` option set, the *BodyLength(9)*
+    value of a message was wrong, badly formatted, missing, or not
+    immediately after the *BeginString(8)* field.
 
 .. index:: allow_empty_values
 
