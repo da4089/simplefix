@@ -23,6 +23,7 @@
 ########################################################################
 """Tests for the tag and value checks when building messages."""
 
+import array
 import enum
 
 import pytest
@@ -127,12 +128,31 @@ def test_other_append_methods_check_tag():
     assert m.pairs == []
 
 
-def test_raw_data_tag_allows_soh():
-    """Standard data fields, like RawData (96), may contain SOH."""
+@pytest.mark.parametrize("tag", [96, 213, 5002])
+def test_append_pair_data_tag_rejects_soh(tag):
+    """append_pair() rejects SOH even for data tags: it never adds the length field."""
     m = FixMessage(validate=True)
     m.append_pair(95, 5)
-    m.append_pair(96, b"a\x01b=c")
-    assert m.get(96) == b"a\x01b=c"
+    with pytest.raises(errors.IllegalValueError):
+        m.append_pair(tag, b"a\x01b=c")
+    assert m.pairs == [(b"95", b"5")]
+
+
+def test_raw_data_tag_alone():
+    """RawData (96) without a length field, e.g. for a password, is an ordinary field."""
+    m = FixMessage(validate=True)
+    m.append_pair(8, "FIX.4.4")
+    m.append_pair(35, "A")
+    m.append_pair(553, "user")
+    m.append_pair(96, "secret")
+    m.append_pair(98, 0)
+    m.append_pair(108, 30)
+    p = FixParser()
+    p.append_buffer(m.encode())
+    parsed = p.get_message()
+    assert parsed.get(96) == b"secret"
+    assert parsed.get(98) == b"0"
+    assert parsed.get(108) == b"30"
 
 
 def test_append_data_allows_soh():
@@ -321,9 +341,58 @@ def test_append_data_header():
 
 
 @pytest.mark.parametrize("validate", [False, True])
-def test_append_data_none_tag(validate):
-    """A None tag in append_data() omits that field, as in append_pair()."""
+@pytest.mark.parametrize("len_tag, val_tag", [(None, 96), (95, None), (None, None)])
+def test_append_data_none_tag(validate, len_tag, val_tag):
+    """append_data() requires both tags: a None tag raises TypeError."""
     m = FixMessage(validate=validate)
-    m.append_data(None, 96, b"abc")
-    m.append_data(95, None, b"xy")
-    assert m.pairs == [(b"96", b"abc"), (b"95", b"2")]
+    with pytest.raises(TypeError):
+        m.append_data(len_tag, val_tag, b"abc")
+    assert m.pairs == []
+
+
+def test_append_data_none_data_and_tag():
+    """None data omits both fields, even if a tag is also None."""
+    m = FixMessage()
+    m.append_data(None, 96, None)
+    assert m.pairs == []
+
+
+# append_data() lengths.
+
+
+def _round_trip(data):
+    """Append data with append_data(), then parse it back."""
+    m = FixMessage()
+    m.append_pair(8, "FIX.4.2")
+    m.append_pair(35, "D")
+    m.append_data(95, 96, data)
+    p = FixParser()
+    p.append_buffer(m.encode())
+    return m, p.get_message()
+
+
+@pytest.mark.parametrize(
+    "data, sent",
+    [
+        (b"a\x01b", b"a\x01b"),
+        (bytearray(b"a\x01b"), b"a\x01b"),
+        ("café", "café".encode("UTF-8")),
+        ("☕\x01", "☕\x01".encode("UTF-8")),
+        (memoryview(array.array("i", [1, 2])), array.array("i", [1, 2]).tobytes()),
+        (12345, b"12345"),
+    ],
+)
+def test_append_data_length(data, sent):
+    """The length field is the number of bytes sent, and the data parses back."""
+    m, parsed = _round_trip(data)
+    assert m.get(95) == str(len(sent)).encode()
+    assert m.get(96) == sent
+    assert parsed.get(96) == sent
+
+
+@pytest.mark.parametrize("validate", [False, True])
+def test_append_data_none(validate):
+    """None data omits both fields."""
+    m = FixMessage(validate=validate)
+    m.append_data(95, 96, None)
+    assert m.pairs == []

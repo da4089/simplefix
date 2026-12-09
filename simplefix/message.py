@@ -40,12 +40,8 @@ import warnings
 
 from . import errors
 from .constants import SOH_STR
-from .data import RAW_DATA_TAGS
 
 _UTC = datetime.timezone.utc
-
-# Data fields whose values may legitimately contain SOH.
-_RAW_DATA_TAG_SET = frozenset(RAW_DATA_TAGS)
 
 
 def fix_val(value):
@@ -188,7 +184,8 @@ class FixMessage:
 
     This class stores a FIX message.  With validation enabled, it
     checks that each tag is a legal tag number, and that values don't
-    contain SOH (except for data fields).  It does not check the
+    contain SOH (except in data added by append_data()).  It does
+    not check the
     content of values, nor the presence of tags required for
     compliance with a specific FIX protocol version.
 
@@ -199,9 +196,10 @@ class FixMessage:
 
         :param validate: If True, check each field as it is added:
         tags must be positive integers (or strings of ASCII digits)
-        without leading zeros, and values must not contain SOH, except
-        in data fields (such as RawData (96)) and the data value
-        passed to append_data().  If False (the default), fields are
+        without leading zeros, and values must not be empty, nor
+        contain SOH, except in the data value passed to append_data()
+        (which also adds the length field that lets the data be
+        parsed).  If False (the default), fields are
         stored as given, for example to create malformed messages for
         testing.
 
@@ -238,8 +236,10 @@ class FixMessage:
         If validation is enabled for this message TagNotNumberError is
         raised if the tag isn't a whole number, IllegalTagNumberError
         if it is zero, negative, or has leading zeros, and
-        IllegalValueError if the value is empty, or contains SOH and
-        the tag isn't a data field.
+        IllegalValueError if the value is empty or contains SOH.  To
+        send data that may contain SOH, use append_data(), which also
+        adds the length field.  A data tag such as RawData (96) used on
+        its own, without a length field, is an ordinary field.
 
         """
         self._append(tag, value, header, False)
@@ -264,7 +264,7 @@ class FixMessage:
         value_bytes = fix_val(value)
         if len(value_bytes) == 0:
             raise errors.IllegalValueError(f"Value for tag {tag_int} is empty")
-        if not allow_soh and SOH_STR in value_bytes and tag_int not in _RAW_DATA_TAG_SET:
+        if not allow_soh and SOH_STR in value_bytes:
             raise errors.IllegalValueError(f"Value for tag {tag_int} contains SOH: {value_bytes!r}")
         return tag_bytes, tag_int, value_bytes
 
@@ -614,23 +614,33 @@ class FixMessage:
 
         :param len_tag: Tag number for length field.
         :param val_tag: Tag number for value field.
-        :param data: Raw data byte string.
+        :param data: Raw data: bytes or another bytes-like object, a
+        string (encoded as UTF-8), or a number.
         :param header: Append to header if True; default to body.
 
         Appends two pairs: a length pair, followed by a data pair,
-        containing the raw data supplied.  Example fields that should
-        use this method include: 95/96, 212/213, 354/355, etc.
+        containing the raw data supplied.  The length is the number of
+        bytes sent, after encoding.  Example fields that should use
+        this method include: 95/96, 212/213, 354/355, etc.
+
+        If data is None, both fields are silently omitted.  Both tags
+        are required: a None tag raises TypeError.  (To send a data
+        field such as RawData (96) on its own, without a length field,
+        use append_pair().)
 
         The data value may contain SOH, even with validation enabled,
         and even if val_tag isn't one of the standard data fields.  If
         validation is enabled, both fields are checked before either is
         appended, so if one is rejected, the message is unchanged.
         """
-        if len_tag is None or val_tag is None:
-            # As with append_pair(), a None tag means that field is omitted.
-            self._append(len_tag, len(data), header, False)
-            self._append(val_tag, data, header, True)
+        # As with append_pair(), a None value means no fields are added.
+        if data is None:
             return
+
+        if len_tag is None or val_tag is None:
+            raise TypeError("append_data() requires both a length tag and a data tag, not None")
+
+        data = fix_val(data)
 
         length = self._prepare(len_tag, len(data), False)
         value = self._prepare(val_tag, data, True)
