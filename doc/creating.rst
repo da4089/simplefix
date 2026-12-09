@@ -189,6 +189,15 @@ SOH character, the ASCII NUL character, and in fact any 8-bit byte value.
 
 To append a data field to a message, the ``append_data()`` method can be
 used.  It will correctly add both the length field and the value field.
+The length is the number of bytes sent: a string is encoded as UTF-8
+first.  If the data is ``None``, neither field is added.  Both tags are
+required.
+
+Some counterparties use a data tag on its own, without a length field:
+for example, RawData (96) to send a password in a Logon message.  In that
+case, it's an ordinary field: add it with ``append_pair()``.  When parsing
+such messages, use ``FixParser.remove_raw()`` if the counterparty also uses
+the length tag (95) for something else.
 
 .. code-block:: python
     :linenos:
@@ -228,9 +237,11 @@ With the checks on:
 * The value must not contain the SOH field separator, which would
   otherwise let a value add extra fields to the message.  For
   example, ``message.append_pair(58, "hi\x0149=EVIL")`` raises
-  ``IllegalValueError``.  Values of the standard data fields (like
-  RawData (96)), and the value passed to ``append_data()``, may contain
-  SOH.
+  ``IllegalValueError``.  Only the data value passed to
+  ``append_data()`` may contain SOH, because ``append_data()`` also adds
+  the length field that lets the receiver parse it.  This applies to
+  data tags too: ``append_pair(96, ...)`` sends RawData (96) as an
+  ordinary field, as is sometimes used for a password.
 
 * The value must not be empty (like ``""`` or ``b""``), which the FIX
   standard prohibits: this raises ``IllegalValueError``.  To leave a

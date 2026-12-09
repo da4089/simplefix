@@ -67,9 +67,10 @@ v1.0.18
     `IllegalTagNumberError` (a subclass of it) for zero, negative,
     boolean or zero-padded tags.
   * Values must not contain SOH, so that a value can't add extra
-    fields to the message, except in data fields (such as RawData
-    (96)) and the data value passed to `append_data()`.  Other values
-    containing SOH raise the new `IllegalValueError`.
+    fields to the message, except in the data value passed to
+    `append_data()`, which also adds the length field.  Other values
+    containing SOH raise the new `IllegalValueError`, even for data
+    tags such as RawData (96).
   * Values must not be empty: an empty value raises `IllegalValueError`.
     (A `None` value is still silently omitted.)
   * `append_data()` checks both fields before adding either, so if one
@@ -92,6 +93,16 @@ v1.0.18
   `TagNotNumberError`, and lengths like `+5` raise
   `RawLengthNotNumberError`.  A tag of `0` raises
   `IllegalTagNumberError`.
+* Fixed `append_data()`, which wrote the wrong length for data that
+  isn't a plain byte string: the length is now the number of bytes
+  sent, so non-ASCII text (encoded as UTF-8) and multi-byte
+  `memoryview` data are parsed back correctly.  Numbers can also be
+  used as data, and `None` data adds no fields, as with
+  `append_pair()`.
+* **Behaviour change:** `append_data()` raises `TypeError` for a `None`
+  tag.  Previously, it silently omitted that field, adding a length
+  field without its data, or data without its length.  To send a data
+  field such as RawData (96) on its own, use `append_pair()`.
 
 v1.0.17 (2023-09-12)
 --------------------
