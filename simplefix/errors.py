@@ -65,12 +65,31 @@ class FieldOrderError(ParsingError):
     """Field not found where required by standard."""
 
 
-class BadChecksumValueError(ParsingError):
-    """Checksum (10) value incorrect."""
+class _MessageCheckError(ParsingError):
+    """(Internal) Base for the BodyLength and CheckSum check errors.
+
+    :ivar expected: The value calculated from the message, as an int,
+    or None if it can't be calculated.
+    :ivar received: The value received in the message, as bytes, or
+    None if the field is missing.
+    :ivar message: The parsed FixMessage.  It has already been removed
+    from the parser's buffer, so the next call to get_message() will
+    continue with the following message.
+    """
+
+    def __init__(self, text, expected=None, received=None, message=None):
+        super().__init__(text)
+        self.expected = expected
+        self.received = received
+        self.message = message
 
 
-class BadMessageLengthError(ParsingError):
-    """BodyLength (9) value incorrect."""
+class BadChecksumValueError(_MessageCheckError):
+    """Checksum (10) value incorrect, badly formatted, or missing."""
+
+
+class BadMessageLengthError(_MessageCheckError):
+    """BodyLength (9) value incorrect, badly formatted, missing, or misplaced."""
 
 
 class IncompleteTagError(ParsingError):

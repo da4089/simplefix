@@ -103,6 +103,14 @@ v1.0.18
   tag.  Previously, it silently omitted that field, adding a length
   field without its data, or data without its length.  To send a data
   field such as RawData (96) on its own, use `append_pair()`.
+* The parser can check each message's BodyLength (9) and CheckSum (10)
+  values, with the new `validate_body_length` and `validate_checksum`
+  options (or `set_validate_body_length()` and
+  `set_validate_checksum()`).  Both are off by default.  A failed check
+  raises `BadMessageLengthError` or `BadChecksumValueError`, with the
+  calculated and received values and the parsed message as attributes;
+  the message is removed from the buffer, so parsing can continue with
+  the next one.
 
 v1.0.17 (2023-09-12)
 --------------------
