@@ -38,6 +38,21 @@ class TagNotNumberError(ParsingError, ValueError):
     """Tag value could not be converted to integer."""
 
 
+class IllegalTagNumberError(TagNotNumberError):
+    """Tag is a number, but not a legal FIX tag number.
+
+    Tags must be positive integers, written without leading zeros.
+    """
+
+
+class IllegalValueError(ValueError):
+    """Field value is not allowed, for example because it contains SOH."""
+
+
+class MessageTooLargeError(ParsingError):
+    """Message is larger than the parser's maximum message size."""
+
+
 class RawLengthNotNumberError(ParsingError, ValueError):
     """Raw length value could not be converted to integer."""
 

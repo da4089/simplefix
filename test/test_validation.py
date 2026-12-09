@@ -1,0 +1,329 @@
+########################################################################
+# SimpleFIX
+# Copyright (C) 2016-2026, David Arnold.
+#
+# Permission is hereby granted, free of charge, to any person obtaining a
+# copy of this software and associated documentation files (the "Software"),
+# to deal in the Software without restriction, including without limitation
+# the rights to use, copy, modify, merge, publish, distribute, sublicense,
+# and/or sell copies of the Software, and to permit persons to whom the
+# Software is furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in
+# all copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+# FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+# DEALINGS IN THE SOFTWARE.
+#
+########################################################################
+"""Tests for the tag and value checks when building messages."""
+
+import enum
+
+import pytest
+
+from simplefix import FixMessage, FixParser, errors
+from simplefix.message import fix_tag
+
+
+class Tag(enum.IntEnum):
+    """An IntEnum, as used for named tags."""
+
+    Text = 58
+
+
+# Accepted tags, and the bytes they are stored as.
+GOOD_TAGS = [
+    (58, b"58"),
+    (1, b"1"),
+    (Tag.Text, b"58"),
+    ("58", b"58"),
+    (b"58", b"58"),
+    ("9999999", b"9999999"),
+]
+
+# Tags that aren't whole numbers: TagNotNumberError, but not the subclass.
+NOT_NUMBER_TAGS = ["abc", "", " 35", "35 ", "+10", "-5", "3.5", "35a", "٣٥", b"abc", b"", 35.0, 35.7, object()]
+
+# Numbers that aren't legal tag numbers: IllegalTagNumberError.
+ILLEGAL_TAGS = [0, -5, True, False, "0", "035", b"035", b"00"]
+
+
+@pytest.mark.parametrize("tag, stored", GOOD_TAGS)
+def test_good_tag(tag, stored):
+    """Legal tags are accepted, and stored as plain digits."""
+    m = FixMessage(validate=True)
+    m.append_pair(tag, "x")
+    assert m.pairs == [(stored, b"x")]
+
+
+@pytest.mark.parametrize("tag", NOT_NUMBER_TAGS)
+def test_tag_not_number(tag):
+    """Tags that aren't whole numbers raise TagNotNumberError."""
+    m = FixMessage(validate=True)
+    with pytest.raises(errors.TagNotNumberError) as info:
+        m.append_pair(tag, "x")
+    assert type(info.value) is errors.TagNotNumberError
+    assert m.pairs == []
+
+
+@pytest.mark.parametrize("tag", ILLEGAL_TAGS)
+def test_tag_illegal_number(tag):
+    """Zero, negative, boolean and zero-padded tags raise IllegalTagNumberError."""
+    m = FixMessage(validate=True)
+    with pytest.raises(errors.IllegalTagNumberError):
+        m.append_pair(tag, "x")
+    assert m.pairs == []
+
+
+def test_tag_error_classes():
+    """Both tag errors are ValueErrors, and the illegal one is also a TagNotNumberError."""
+    assert issubclass(errors.TagNotNumberError, ValueError)
+    assert issubclass(errors.IllegalTagNumberError, errors.TagNotNumberError)
+    assert issubclass(errors.IllegalValueError, ValueError)
+    assert not issubclass(errors.IllegalValueError, errors.ParsingError)
+
+
+def test_value_with_soh():
+    """A value containing SOH can't be used to inject another field."""
+    m = FixMessage(validate=True)
+    m.append_pair(8, "FIX.4.2")
+    m.append_pair(35, "D")
+    with pytest.raises(errors.IllegalValueError):
+        m.append_pair(58, "hi\x0149=EVIL")
+    with pytest.raises(errors.IllegalValueError):
+        m.append_pair(58, b"hi\x01")
+    with pytest.raises(errors.IllegalValueError):
+        m.append_pair(35, "\x01")
+    assert m.encode() == b"8=FIX.4.2\x019=5\x0135=D\x0110=181\x01"
+
+
+def test_value_with_soh_other_methods():
+    """The SOH check applies to append_string() and append_strings() too."""
+    m = FixMessage(validate=True)
+    with pytest.raises(errors.IllegalValueError):
+        m.append_string("58=a\x0149=EVIL")
+    with pytest.raises(errors.IllegalValueError):
+        m.append_strings(["1=ok", "58=a\x01"])
+    assert m.pairs == [(b"1", b"ok")]
+
+
+def test_other_append_methods_check_tag():
+    """The tag check applies to the other append methods."""
+    m = FixMessage(validate=True)
+    with pytest.raises(errors.IllegalTagNumberError):
+        m.append_utc_timestamp(0, 0)
+    with pytest.raises(errors.IllegalTagNumberError):
+        m.append_tz_time_only_parts("052", 1, 2)
+    with pytest.raises(errors.TagNotNumberError):
+        m.append_data("x", 96, b"data")
+    with pytest.raises(errors.IllegalTagNumberError):
+        m.append_string("035=D")
+    assert m.pairs == []
+
+
+def test_raw_data_tag_allows_soh():
+    """Standard data fields, like RawData (96), may contain SOH."""
+    m = FixMessage(validate=True)
+    m.append_pair(95, 5)
+    m.append_pair(96, b"a\x01b=c")
+    assert m.get(96) == b"a\x01b=c"
+
+
+def test_append_data_allows_soh():
+    """append_data() may send SOH in any data field, including custom tags."""
+    m = FixMessage(validate=True)
+    m.append_data(5001, 5002, b"a\x01b")
+    assert m.pairs == [(b"5001", b"3"), (b"5002", b"a\x01b")]
+
+
+def test_append_data_checks_data_tag():
+    """append_data() still checks the data field's tag."""
+    m = FixMessage(validate=True)
+    with pytest.raises(errors.IllegalTagNumberError):
+        m.append_data(5001, -5002, b"a\x01b")
+
+
+def test_none_still_ignored():
+    """A None tag or value is still silently ignored."""
+    m = FixMessage(validate=True)
+    m.append_pair(None, "x")
+    m.append_pair(58, None)
+    assert m.pairs == []
+
+
+def test_validate_false_stores_as_given():
+    """With validate=False, tags and values are stored as given."""
+    m = FixMessage(validate=False)
+    m.append_pair("035", "D")
+    m.append_pair(" 49", "SENDER")
+    m.append_pair(58, "a\x0149=EVIL")
+    m.append_pair(0, "zero")
+    assert m.pairs == [(b"035", b"D"), (b" 49", b"SENDER"), (b"58", b"a\x0149=EVIL"), (b"0", b"zero")]
+    assert m.message_type == b"D"
+
+
+def test_validate_default_off():
+    """Validation is off by default: fields are stored as given."""
+    m = FixMessage()
+    assert m.validate is False
+    m.append_pair("035", "D")
+    m.append_pair(58, "a\x0149=EVIL")
+    assert m.pairs == [(b"035", b"D"), (b"58", b"a\x0149=EVIL")]
+
+
+def test_validate_attribute():
+    """Validation can be turned on and off after the message is created."""
+    m = FixMessage()
+    m.validate = True
+    with pytest.raises(errors.IllegalTagNumberError):
+        m.append_pair("035", "D")
+    m.validate = False
+    m.append_pair("035", "D")
+    assert m.pairs == [(b"035", b"D")]
+
+
+def test_encode_normalises_tags():
+    """encode() writes tags in normal form; encode(raw=True) writes them as stored."""
+    m = FixMessage(validate=False)
+    m.append_pair(8, "FIX.4.2")
+    m.append_pair("035", "D")
+    m.append_pair(b"0049", "SENDER")
+    m.append_pair(" 56", "TARGET")
+    m.append_pair("+58", "hi")
+    body = b"35=D\x0149=SENDER\x0156=TARGET\x0158=hi\x01"
+    expected = b"8=FIX.4.2\x019=" + str(len(body)).encode() + b"\x01" + body
+    encoded = m.encode()
+    assert encoded[: len(expected)] == expected
+    assert m.encode(raw=True) == b"8=FIX.4.2\x01035=D\x010049=SENDER\x01 56=TARGET\x01+58=hi\x01"
+
+
+def test_encode_bad_tag():
+    """encode() raises TagNotNumberError for a stored tag that isn't a number."""
+    m = FixMessage(validate=False)
+    m.append_pair(8, "FIX.4.2")
+    m.append_pair(35, "D")
+    m.pairs.append((b"abc", b"x"))
+    with pytest.raises(errors.TagNotNumberError):
+        m.encode()
+    assert m.encode(raw=True).endswith(b"abc=x\x01")
+
+
+def test_encode_unchanged_for_valid_message():
+    """A normal message encodes exactly as before."""
+    m = FixMessage(validate=True)
+    m.append_pair(8, "FIX.4.2")
+    m.append_pair(35, "0")
+    m.append_pair(49, "SENDER")
+    m.append_pair(56, "TARGET")
+    m.append_pair(34, 1)
+    assert m.encode() == b"8=FIX.4.2\x019=30\x0135=0\x0149=SENDER\x0156=TARGET\x0134=1\x0110=129\x01"
+
+
+def test_fix_tag_unchanged():
+    """The public fix_tag() helper still converts without checking."""
+    assert fix_tag("035") == b"035"
+    assert fix_tag(35) == b"35"
+
+
+def test_parsed_message_with_soh_in_custom_raw_field():
+    """Messages from the parser aren't re-checked, so custom raw fields work."""
+    m = FixMessage(validate=True)
+    m.append_pair(8, "FIX.4.2")
+    m.append_pair(35, "D")
+    m.append_data(5001, 5002, b"a\x0158=b")
+    p = FixParser()
+    p.add_raw(5001, 5002)
+    p.append_buffer(m.encode())
+    parsed = p.get_message()
+    assert parsed.validate is False
+    assert parsed.get(5002) == b"a\x0158=b"
+    assert parsed.get(58) is None
+
+
+def test_append_string_validate_false():
+    """With validate=False, append_string() converts the tag with int(), as before."""
+    m = FixMessage(validate=False)
+    m.append_string("035=D")
+    m.append_string(" 58=a\x01b")
+    assert m.pairs == [(b"35", b"D"), (b"58", b"a\x01b")]
+    with pytest.raises(ValueError, match="Tag value must be an integer"):
+        m.append_string("abc=x")
+
+
+@pytest.mark.parametrize("value", ["", b"", bytearray(), memoryview(b"")])
+def test_empty_value(value):
+    """An empty value raises IllegalValueError when validating."""
+    m = FixMessage(validate=True)
+    with pytest.raises(errors.IllegalValueError, match="empty"):
+        m.append_pair(58, value)
+    assert m.pairs == []
+
+
+def test_empty_value_other_methods():
+    """The empty-value check applies to append_string() and append_data() too."""
+    m = FixMessage(validate=True)
+    with pytest.raises(errors.IllegalValueError):
+        m.append_string("58=")
+    with pytest.raises(errors.IllegalValueError):
+        m.append_data(95, 96, b"")
+    assert m.pairs == []
+
+
+def test_empty_value_not_validating():
+    """Without validation, an empty value is stored and sent as given."""
+    m = FixMessage()
+    m.append_pair(8, "FIX.4.2")
+    m.append_pair(35, "D")
+    m.append_pair(58, "")
+    assert m.get(58) == b""
+    assert b"\x0158=\x01" in m.encode()
+
+
+def test_zero_value_not_empty():
+    """Zero is not an empty value."""
+    m = FixMessage(validate=True)
+    m.append_pair(54, 0)
+    m.append_pair(58, "0")
+    assert m.pairs == [(b"54", b"0"), (b"58", b"0")]
+
+
+@pytest.mark.parametrize(
+    "len_tag, val_tag, data, error",
+    [
+        (95, -96, b"x", errors.IllegalTagNumberError),
+        (-95, 96, b"x", errors.IllegalTagNumberError),
+        ("x", 96, b"x", errors.TagNotNumberError),
+        (95, 96, b"", errors.IllegalValueError),
+    ],
+)
+def test_append_data_all_or_nothing(len_tag, val_tag, data, error):
+    """If append_data() rejects either field, the message is unchanged."""
+    m = FixMessage(validate=True)
+    m.append_pair(58, "before", header=True)
+    with pytest.raises(error):
+        m.append_data(len_tag, val_tag, data, header=True)
+    assert m.pairs == [(b"58", b"before")]
+    assert m.header_index == 1
+
+
+def test_append_data_header():
+    """append_data() with header=True puts both fields in the header, in order."""
+    m = FixMessage(validate=True)
+    m.append_pair(58, "body")
+    m.append_data(95, 96, b"a\x01b", header=True)
+    assert m.pairs == [(b"95", b"3"), (b"96", b"a\x01b"), (b"58", b"body")]
+
+
+@pytest.mark.parametrize("validate", [False, True])
+def test_append_data_none_tag(validate):
+    """A None tag in append_data() omits that field, as in append_pair()."""
+    m = FixMessage(validate=validate)
+    m.append_data(None, 96, b"abc")
+    m.append_data(95, None, b"xy")
+    assert m.pairs == [(b"96", b"abc"), (b"95", b"2")]

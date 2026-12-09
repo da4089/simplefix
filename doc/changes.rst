@@ -58,6 +58,40 @@ v1.0.18
 * Fixed the raw data field definition for
   EncodedMarketDisruptionFallbackUnderlierSecurityDesc (41102), so its
   value is parsed using its length field (41101).
+* `FixMessage` now accepts a parameter, which when set, checks each
+  field as it is added.  Create the message with
+  `FixMessage(validate=True)` to turn the checks on.
+
+  * Tags must be positive integers, or strings of ASCII digits without
+    leading zeros.  Other tags raise `TagNotNumberError`, or the new
+    `IllegalTagNumberError` (a subclass of it) for zero, negative,
+    boolean or zero-padded tags.
+  * Values must not contain SOH, so that a value can't add extra
+    fields to the message, except in data fields (such as RawData
+    (96)) and the data value passed to `append_data()`.  Other values
+    containing SOH raise the new `IllegalValueError`.
+  * Values must not be empty: an empty value raises `IllegalValueError`.
+    (A `None` value is still silently omitted.)
+  * `append_data()` checks both fields before adding either, so if one
+    is rejected, the message is unchanged.
+
+  NOTE: It is expected that this validation will be enabled by default
+  in the next major release.
+
+* **Behaviour change:** `encode()` writes tags in their normal form
+  (`035` is written as `35`), and raises `TagNotNumberError` for a tag
+  that isn't a number.  `encode(raw=True)` still writes tags exactly as
+  stored.
+* **Behaviour change:** the parser limits the size of a single message
+  to 1 MiB by default, raising the new `MessageTooLargeError` for a
+  larger message, or a raw data length field announcing more data
+  than that.  Use the `max_message_size` option (or
+  `set_max_message_size()`) to change the limit, or `None` to remove it.
+* **Behaviour change:** the parser only accepts tags and raw data lengths
+  made of ASCII digits: tags like ` 35` or `+10` raise
+  `TagNotNumberError`, and lengths like `+5` raise
+  `RawLengthNotNumberError`.  A tag of `0` raises
+  `IllegalTagNumberError`.
 
 v1.0.17 (2023-09-12)
 --------------------

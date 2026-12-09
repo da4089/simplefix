@@ -38,9 +38,14 @@ import datetime
 import numbers
 import warnings
 
+from . import errors
 from .constants import SOH_STR
+from .data import RAW_DATA_TAGS
 
 _UTC = datetime.timezone.utc
+
+# Data fields whose values may legitimately contain SOH.
+_RAW_DATA_TAG_SET = frozenset(RAW_DATA_TAGS)
 
 
 def fix_val(value):
@@ -69,6 +74,39 @@ def fix_tag(value):
         return value.encode("ASCII")
 
     return str(value).encode("ASCII")
+
+
+def _checked_tag(tag):
+    """(Internal) Check a tag, returning its wire bytes and integer value.
+
+    A tag must be a positive integer, or a str or bytes made only of
+    ASCII digits, without leading zeros.  Raises TagNotNumberError if
+    the tag isn't a whole number, or IllegalTagNumberError if it is a
+    number, but not a legal tag number.
+    """
+    if isinstance(tag, bool):
+        raise errors.IllegalTagNumberError(f"Tag must be a positive integer, not {tag!r}")
+
+    if isinstance(tag, numbers.Integral):
+        number = int(tag)
+        if number <= 0:
+            raise errors.IllegalTagNumberError(f"Tag must be a positive integer, not {number}")
+        return str(number).encode("ASCII"), number
+
+    if isinstance(tag, str):
+        if not tag.isascii():
+            raise errors.TagNotNumberError(f"Tag must contain only ASCII digits: {tag!r}")
+        tag_bytes = tag.encode("ASCII")
+    elif isinstance(tag, bytes):
+        tag_bytes = tag
+    else:
+        raise errors.TagNotNumberError(f"Tag must be an integer, str or bytes, not {type(tag).__name__}: {tag!r}")
+
+    if not tag_bytes.isdigit():
+        raise errors.TagNotNumberError(f"Tag must contain only ASCII digits: {tag!r}")
+    if tag_bytes.startswith(b"0"):
+        raise errors.IllegalTagNumberError(f"Tag must be a positive integer without leading zeros: {tag!r}")
+    return tag_bytes, int(tag_bytes)
 
 
 def _is_number(value):
@@ -148,13 +186,32 @@ class FixMessage:
     are numbers, represented on the wire as strings.  Values may have
     various types, again all presented as strings on the wire.
 
-    This class stores a FIX message: it does not perform any validation
-    of the content of tags or values, nor the presence of tags required
-    for compliance with a specific FIX protocol version.
+    This class stores a FIX message.  With validation enabled, it
+    checks that each tag is a legal tag number, and that values don't
+    contain SOH (except for data fields).  It does not check the
+    content of values, nor the presence of tags required for
+    compliance with a specific FIX protocol version.
+
     """
 
-    def __init__(self):
-        """Initialise a FIX message."""
+    def __init__(self, validate=False):
+        """Initialise a FIX message.
+
+        :param validate: If True, check each field as it is added:
+        tags must be positive integers (or strings of ASCII digits)
+        without leading zeros, and values must not contain SOH, except
+        in data fields (such as RawData (96)) and the data value
+        passed to append_data().  If False (the default), fields are
+        stored as given, for example to create malformed messages for
+        testing.
+
+        NOTE: message validation will be enabled by default in the
+        next major release.
+
+        Fields added directly to the 'pairs' list are not checked.
+
+        """
+        self.validate = validate
         self.begin_string = None
         self.message_type = None
         self.pairs = []
@@ -177,21 +234,53 @@ class FixMessage:
 
         Note: a Python 'None' value will be silently ignored, and
         no field is appended.
+
+        If validation is enabled for this message TagNotNumberError is
+        raised if the tag isn't a whole number, IllegalTagNumberError
+        if it is zero, negative, or has leading zeros, and
+        IllegalValueError if the value is empty, or contains SOH and
+        the tag isn't a data field.
+
         """
+        self._append(tag, value, header, False)
+
+    def _append(self, tag, value, header, allow_soh):
+        """(Internal) Append a tag=value pair, checking it if required."""
         if tag is None or value is None:
             return
 
-        if int(tag) == 8:
-            self.begin_string = fix_val(value)
+        self._store(*self._prepare(tag, value, allow_soh), header)
 
-        if int(tag) == 35:
-            self.message_type = fix_val(value)
+    def _prepare(self, tag, value, allow_soh):
+        """(Internal) Convert (and if required, check) a tag and value.
+
+        Returns the tag as bytes, the tag as an integer, and the value
+        as bytes.
+        """
+        if not self.validate:
+            return fix_tag(tag), int(tag), fix_val(value)
+
+        tag_bytes, tag_int = _checked_tag(tag)
+        value_bytes = fix_val(value)
+        if len(value_bytes) == 0:
+            raise errors.IllegalValueError(f"Value for tag {tag_int} is empty")
+        if not allow_soh and SOH_STR in value_bytes and tag_int not in _RAW_DATA_TAG_SET:
+            raise errors.IllegalValueError(f"Value for tag {tag_int} contains SOH: {value_bytes!r}")
+        return tag_bytes, tag_int, value_bytes
+
+    def _store(self, tag_bytes, tag_int, value_bytes, header):
+        """(Internal) Store a converted tag and value."""
+        if tag_int == 8:
+            self.begin_string = value_bytes
+
+        if tag_int == 35:
+            self.message_type = value_bytes
 
         if header:
-            self.pairs.insert(self.header_index, (fix_tag(tag), fix_val(value)))
+            self.pairs.insert(self.header_index, (tag_bytes, value_bytes))
             self.header_index += 1
         else:
-            self.pairs.append((fix_tag(tag), fix_val(value)))
+            self.pairs.append((tag_bytes, value_bytes))
 
     def append_time(self, tag, timestamp=None, precision=3, utc=True, header=False):
         """Append a time field to this message.
@@ -494,6 +583,11 @@ class FixMessage:
         if len(bits) != 2:
             raise ValueError("Field missing '=' separator.")
 
+        # With validation, append_pair() checks the tag as written.
+        if self.validate:
+            self.append_pair(bits[0], bits[1], header=header)
+            return
+
         # Check tag is an integer.
         try:
             tag_int = int(bits[0])
@@ -526,9 +620,22 @@ class FixMessage:
         Appends two pairs: a length pair, followed by a data pair,
         containing the raw data supplied.  Example fields that should
         use this method include: 95/96, 212/213, 354/355, etc.
+
+        The data value may contain SOH, even with validation enabled,
+        and even if val_tag isn't one of the standard data fields.  If
+        validation is enabled, both fields are checked before either is
+        appended, so if one is rejected, the message is unchanged.
         """
-        self.append_pair(len_tag, len(data), header=header)
-        self.append_pair(val_tag, data, header=header)
+        if len_tag is None or val_tag is None:
+            # As with append_pair(), a None tag means that field is omitted.
+            self._append(len_tag, len(data), header, False)
+            self._append(val_tag, data, header, True)
+            return
+
+        length = self._prepare(len_tag, len(data), False)
+        value = self._prepare(val_tag, data, True)
+        self._store(*length, header)
+        self._store(*value, header)
 
     def get(self, tag, nth=1):
         """Return n-th value for tag.
@@ -579,7 +686,12 @@ class FixMessage:
         Unless 'raw' is set, this function will calculate and
         correctly set the BodyLength (9) and Checksum (10) fields, and
         ensure that the BeginString (8), Body Length (9), Message Type
-        (35) and Checksum (10) fields are in the right positions.
+        (35) and Checksum (10) fields are in the right positions.  It
+        also writes each tag in its normal form (for example, a tag
+        stored as "035" with validation disabled is written as "35"),
+        and raises TagNotNumberError for a tag that isn't a number.
+
+        If 'raw' is set, tags are written exactly as stored.
 
         This function does no further validation of the message content.
         """
@@ -593,9 +705,13 @@ class FixMessage:
 
         # Cooked.
         for tag, value in self.pairs:
-            if int(tag) in (8, 9, 35, 10):
+            try:
+                tag_int = int(tag)
+            except (TypeError, ValueError) as e:
+                raise errors.TagNotNumberError(f"Tag is not a number: {tag!r}") from e
+            if tag_int in (8, 9, 35, 10):
                 continue
-            buf += tag + b"=" + value + SOH_STR
+            buf += str(tag_int).encode("ASCII") + b"=" + value + SOH_STR
 
         # Prepend the message type.
         if self.message_type is None:

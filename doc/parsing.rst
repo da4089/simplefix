@@ -162,6 +162,34 @@ Note: this option cannot be combined with
 ``allow_missing_begin_string`` as it requires a *BeginString(8)* field
 to stop stripping.
 
+Maximum Message Size
+~~~~~~~~~~~~~~~~~~~~
+To protect against a peer sending a very large or endless message, or a
+raw data length field announcing a huge amount of data, the parser limits
+the size of a single message.  The default limit is 1 MiB (1,048,576
+bytes).  If a message, or the raw data length it announces, exceeds the
+limit, ``get_message()`` raises ``MessageTooLargeError``.
+
+Use a larger limit if you expect larger messages, for example with large
+raw data fields, or ``None`` to remove the limit.
+
+.. index:: FixParser, max_message_size
+
+.. code-block:: python
+    :linenos:
+
+    parser = simplefix.FixParser(max_message_size=16 * 1024 * 1024)
+
+or
+
+.. index:: FixParser, set_max_message_size
+
+.. code-block:: python
+    :linenos:
+
+    parser = simplefix.FixParser()
+    parser.set_max_message_size(None)
+
 Parser Errors
 .............
 
@@ -213,6 +241,22 @@ Possible exceptions are:
 
     This normally indicates a corrupted message.
 
+.. py:exception:: IllegalTagNumberError
+
+    A field was parsed with a tag of zero, which isn't a legal tag
+    number.  This is a subclass of ``TagNotNumberError``.
+
+.. index:: max_message_size
+
+.. py:exception:: MessageTooLargeError
+
+    The message being parsed is larger than the parser's maximum
+    message size (1 MiB by default), or contains a raw data length
+    field announcing more data than that.
+
+    After this exception, the parser's state is undefined: call
+    ``reset()``, or (better) close the connection.
+
 .. index:: remove_raw
 
 .. py:exception:: RawLengthNotNumberError
@@ -220,8 +264,8 @@ Possible exceptions are:
     Raw data is encoded using two fields: a length field
     followed by the value field.  This exception indicates that
     a field whose tag number is registered as being a raw data
-    *length* field was parsed, but that its value could not be
-    decoded as a positive integer as expected.
+    *length* field was parsed, but that its value is not made only
+    of ASCII digits, as expected.
 
     Usually, this means that the message being parsed uses a tag
     number that the FIX standard reserves as a raw data length
@@ -234,8 +278,9 @@ Possible exceptions are:
 .. py:exception:: TagNotNumberError
 
     A field was parsed where the tag value, between the previous
-    field terminator byte (``SOH``) and the equals-sign, could not be
-    converted to a positive integer.
+    field terminator byte (``SOH``) and the equals-sign, is not made
+    only of ASCII digits.  Spaces and signs (like ``" 35"`` or
+    ``"+10"``) are not accepted.
 
     This normally results from a corrupted message, often during
     development but usually rare in production.  It might suggest

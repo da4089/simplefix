@@ -200,3 +200,54 @@ which will result in the FIX message content (where | represents the SOH):
 .. epigraph::
 
     95=17|96=RAW DATA \\x00\\x01 VALUE|
+
+Checking Fields
+...............
+
+.. index:: validate, TagNotNumberError, IllegalTagNumberError, IllegalValueError
+
+A ``FixMessage`` can check each field as it is added, so that a mistake
+(or untrusted input) can't produce a malformed message.  The checks are
+off by default; create the message with ``validate=True`` to turn them
+on.  They are expected to be on by default in the next major release.
+
+.. code-block:: python
+    :linenos:
+
+    message = simplefix.FixMessage(validate=True)
+
+With the checks on:
+
+* The tag must be a positive integer, or a string of ASCII digits
+  without leading zeros.  A tag that isn't a whole number (like
+  ``"abc"``, ``" 35"``, or ``35.5``) raises ``TagNotNumberError``.  A
+  number that isn't a legal tag number (like ``0``, ``-5``, ``True``,
+  or ``"035"``) raises ``IllegalTagNumberError``, a subclass of
+  ``TagNotNumberError``.
+
+* The value must not contain the SOH field separator, which would
+  otherwise let a value add extra fields to the message.  For
+  example, ``message.append_pair(58, "hi\x0149=EVIL")`` raises
+  ``IllegalValueError``.  Values of the standard data fields (like
+  RawData (96)), and the value passed to ``append_data()``, may contain
+  SOH.
+
+* The value must not be empty (like ``""`` or ``b""``), which the FIX
+  standard prohibits: this raises ``IllegalValueError``.  To leave a
+  field out, pass ``None`` as its value: as with the checks off, the
+  field is then silently omitted.
+
+``append_data()`` checks both its fields before adding either, so if
+one is rejected, the message is unchanged.
+
+All of these exceptions are subclasses of ``ValueError``.
+
+With the checks off (``validate=False``, the default), fields are stored
+as given; this can be useful for creating malformed messages for
+testing.  The ``validate`` attribute can also be changed after the
+message is created.  Fields added directly to the ``pairs`` list are
+never checked.
+
+When a message is encoded, ``encode()`` writes each tag in its normal
+form: a tag stored as ``"035"`` with checks turned off is written as
+``35``.  ``encode(raw=True)`` writes the fields exactly as stored.
