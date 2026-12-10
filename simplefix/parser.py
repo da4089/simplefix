@@ -28,7 +28,7 @@ from typing import Optional
 
 from simplefix import errors
 
-from .constants import EQUALS_BYTE, SOH_BYTE
+from .constants import SOH_BYTE
 from .data import RAW_DATA_TAGS, RAW_LEN_TAGS
 from .message import FixMessage, fix_val
 
@@ -90,28 +90,35 @@ class FixParser:
         BodyLength (9) field, raising BadMessageLengthError if it is
         wrong, badly formatted, missing, or misplaced.
         """
-        # Copy raw field length tags.
-        self.raw_len_tags = RAW_LEN_TAGS[:]
+        # Raw field length tags.
+        self._raw_len_tags = set(RAW_LEN_TAGS)
 
-        # Copy raw field data tags.
-        self.raw_data_tags = RAW_DATA_TAGS[:]
+        # Raw field data tags.
+        self._raw_data_tags = set(RAW_DATA_TAGS)
 
-        # Internal buffer used to accumulate message data.
-        self.buf = b""
+        # Internal buffer used to accumulate message data.  Bytes before
+        # '_pos' have been parsed.  Parsed bytes are only discarded from
+        # the front of the buffer occasionally (see _compact()), and the
+        # bytes of the message being parsed are kept until it's
+        # complete, so its BodyLength and CheckSum can be checked.
+        self._buf = bytearray()
+        self._pos = 0
 
-        # Parsed "tag=value" pairs, removed from the buffer, but not
-        # yet returned as a message.
-        self.pairs = []
+        # Position in the whole input stream of the start of '_buf'.
+        self._base = 0
+
+        # Parsed "tag=value" pairs, not yet returned as a message.
+        self._pairs = []
+
+        # For each parsed pair: the stream positions of its first
+        # byte, and of the byte after its field separator.
+        self._pair_spans = []
 
         # Parsed length of data field.
-        self.raw_len = 0
+        self._raw_len = 0
 
-        # Bytes of the current message moved from the buffer into pairs.
-        self.message_size = 0
-
-        # For each parsed pair: its size on the wire, and the sum of
-        # its bytes (used to check BodyLength and CheckSum).
-        self.pair_sizes = []
+        # Bytes of the current message parsed into pairs.
+        self._message_size = 0
 
         # Behaviour flags.
 
@@ -309,8 +316,8 @@ class FixParser:
         data fields, you can add them here, and the parser will process them
         correctly.
         """
-        self.raw_len_tags.append(length_tag)
-        self.raw_data_tags.append(value_tag)
+        self._raw_len_tags.add(length_tag)
+        self._raw_data_tags.add(value_tag)
 
     def remove_raw(self, length_tag, value_tag):
         """Remove the tags for a data type field.
@@ -320,10 +327,14 @@ class FixParser:
 
         You can remove either private or standard data field definitions in
         case a particular application uses them for a field of a different
-        type.
+        type.  Raises ValueError if either tag isn't a raw data tag.
         """
-        self.raw_len_tags.remove(length_tag)
-        self.raw_data_tags.remove(value_tag)
+        if length_tag not in self._raw_len_tags:
+            raise ValueError(f"{length_tag!r} is not a raw data length tag")
+        if value_tag not in self._raw_data_tags:
+            raise ValueError(f"{value_tag!r} is not a raw data tag")
+        self._raw_len_tags.remove(length_tag)
+        self._raw_data_tags.remove(value_tag)
 
     def reset(self):
         """Reset the internal parser state.
@@ -331,27 +342,51 @@ class FixParser:
         This will discard any appended buffer content, and any fields
         parsed so far.
         """
-        self.buf = b""
-        self.pairs = []
-        self.pair_sizes = []
-        self.raw_len = 0
-        self.message_size = 0
+        self._buf = bytearray()
+        self._pos = 0
+        self._base = 0
+        self._pairs = []
+        self._pair_spans = []
+        self._raw_len = 0
+        self._message_size = 0
 
     def append_buffer(self, buf):
         """Append a byte string to the parser buffer.
 
-        :param buf: byte string to append.
+        :param buf: bytes, bytearray or memoryview to append.  A str is
+        encoded as UTF-8.
 
         The parser maintains an internal buffer of bytes to be parsed.
         As raw data is read, it can be appended to this buffer.  Each
         call to get_message() will try to remove the bytes of a
-        complete messages from the head of the buffer.
+        complete message from the head of the buffer.
+
+        The bytes are copied into the parser's buffer, so the caller can
+        reuse its own buffer afterwards (for example, with
+        socket.recv_into() and a memoryview of the bytes received).
         """
-        self.buf += fix_val(buf)
+        self._compact()
+        if isinstance(buf, (bytes, bytearray)) or (isinstance(buf, memoryview) and buf.contiguous):
+            # Copy bytes-like objects straight into the buffer.
+            self._buf += buf
+        else:
+            self._buf += fix_val(buf)
 
     def get_buffer(self):
-        """Return a reference to the internal buffer."""
-        return self.buf
+        """Return the buffered bytes that haven't been parsed yet."""
+        return bytes(self._buf[self._pos :])
+
+    def _compact(self):
+        """(Internal) Discard parsed bytes from the front of the buffer.
+
+        The bytes of fields not yet returned in a message are kept.  To
+        avoid copying the rest of the buffer every time, bytes are only
+        discarded once they're at least half of it."""
+        keep = self._pair_spans[0][0] - self._base if self._pairs else self._pos
+        if keep > 0 and keep * 2 >= len(self._buf):
+            del self._buf[:keep]
+            self._base += keep
+            self._pos -= keep
 
     def get_message(self):
         """Process the accumulated buffer and return the first message.
@@ -368,118 +403,109 @@ class FixParser:
         initialised with the fields from the first complete message
         found in the buffer.
         """
-        # Break buffer into tag=value pairs.
-        start: int = 0
-        point: int = 0
-        tag: int = 0
-        in_tag: bool = True
+        self._compact()
+
+        # Break buffer into tag=value pairs.  self._pos is updated as
+        # each field is parsed, so that if an exception is raised, the
+        # parser's state is left after the last complete field.
+        buf = self._buf
+        size = len(buf)
+        stop_byte = self.stop_byte
         eom: bool = False
 
-        while point < len(self.buf):
-            b = self.buf[point]
+        while self._pos < size:
+            pos = self._pos
 
-            if in_tag:
-                # Check for end of tag.
-                if b == EQUALS_BYTE:
-                    tag_string = self.buf[start:point]
-                    point += 1
+            # Find the end of the tag.
+            equals = buf.find(b"=", pos)
+            tag_end = equals if equals >= 0 else size
 
-                    if not tag_string.isdigit():
-                        raise errors.TagNotNumberError(f"Tag is not a number: {tag_string!r}")
-                    tag = int(tag_string)
-                    if tag == 0:
-                        raise errors.IllegalTagNumberError(f"Tag must be a positive integer: {tag_string!r}")
-
-                    if tag in self.raw_data_tags and self.raw_len > 0:
-                        # Try to extract the data value (and its SOH,
-                        # although that's then ignored)
-                        if self.raw_len + 1 > len(self.buf) - point:
-                            # The buffer doesn't yet contain all the raw data
-                            # plus the following SOH, so wait for more to be added.
-                            break
-
-                        # Check for SOH after raw data.
-                        if self.buf[point + self.raw_len] != SOH_BYTE:
-                            raise errors.RawDataNotFollowedByFieldSeparator(tag_string)
-
-                        # We've got enough buffer to extract the raw data value.
-                        value = self.buf[point : point + self.raw_len]
-                        consumed = point + self.raw_len + 1
-                        self.message_size += consumed
-                        self.pair_sizes.append((consumed, sum(self.buf[:consumed])))
-                        self.buf = self.buf[consumed:]
-                        self.raw_len = 0
-                        point = 0
-
-                        self.pairs.append((tag, value))
-
-                        # Expect a tag (or EOM) next.
-                        in_tag = True
-
-                    else:
-                        # After EQUALS_BYTE, expect a value.
-                        in_tag = False
-
-                    start = point
-                    continue
-
-                elif b == self.stop_byte:
-                    if point != 0:
-                        # Stop byte in the middle of a tag.
-                        raise errors.IncompleteTagError(self.buf[:point])
-
-                    # stop_byte follows field terminator byte.
+            # Check for the stop byte, either at the start of a field
+            # (ending the message), or in the middle of a tag (an error).
+            if stop_byte is not None:
+                stop = buf.find(stop_byte, pos, tag_end)
+                if stop == pos:
                     eom = True
-                    self.buf = self.buf[1:]
+                    self._pos = pos + 1
+                    break
+                if stop > pos:
+                    raise errors.IncompleteTagError(bytes(buf[pos:stop]))
+
+            if equals < 0:
+                # Wait for the rest of the tag.
+                break
+
+            tag_string = bytes(buf[pos:equals])
+            if not tag_string.isdigit():
+                raise errors.TagNotNumberError(f"Tag is not a number: {tag_string!r}")
+            tag = int(tag_string)
+            if tag == 0:
+                raise errors.IllegalTagNumberError(f"Tag must be a positive integer: {tag_string!r}")
+
+            value_start = equals + 1
+            if tag in self._raw_data_tags and self._raw_len > 0:
+                # Extract the data value, and check its SOH.
+                value_end = value_start + self._raw_len
+                if value_end + 1 > size:
+                    # The buffer doesn't yet contain all the raw data
+                    # plus the following SOH, so wait for more to be added.
                     break
 
-            else:  # not in_tag
-                if b in (SOH_BYTE, self.stop_byte):
-                    value = self.buf[start:point]
-                    if not self.allow_empty_values and len(value) == 0:
-                        raise errors.EmptyValueError(tag)
+                if buf[value_end] != SOH_BYTE:
+                    raise errors.RawDataNotFollowedByFieldSeparator(tag_string)
 
-                    if tag == 8 and self.strip_fields_before_begin_string:
-                        # Junk fields before BeginString are discarded.
-                        self.message_size = 0
-                    self.message_size += point + 1
-                    self.pair_sizes.append((point + 1, sum(self.buf[: point + 1])))
-                    self.pairs.append((tag, value))
-                    self.buf = self.buf[point + 1 :]
+                value = bytes(buf[value_start:value_end])
+                field_end = value_end + 1
+                self._message_size += field_end - pos
+                self._pairs.append((tag, value))
+                self._pair_spans.append((self._base + pos, self._base + field_end))
+                self._pos = field_end
+                self._raw_len = 0
+                continue
 
-                    # Check for a stop_byte without a preceding end-of-field.
-                    if b == self.stop_byte:
-                        eom = True
-                        break
+            # Find the end of the value: SOH, or the stop byte.
+            value_end = buf.find(SOH_BYTE, value_start)
+            if stop_byte is not None:
+                stop = buf.find(stop_byte, value_start, value_end if value_end >= 0 else size)
+                if stop >= 0:
+                    value_end = stop
 
-                    # Check for end of message tag.
-                    if tag == self.stop_tag:
-                        break
+            if value_end < 0:
+                # Wait for the rest of the value.
+                break
 
-                    # If this was a raw data length tag, save the length value.
-                    if tag in self.raw_len_tags:
-                        if not value.isdigit():
-                            raise errors.RawLengthNotNumberError(f"Raw data length is not a number: {value!r}")
-                        self.raw_len = int(value)
-                        if (
-                            self.max_message_size is not None
-                            and self.message_size + self.raw_len > self.max_message_size
-                        ):
-                            raise errors.MessageTooLargeError(
-                                f"Raw data length {self.raw_len} (tag {tag}) exceeds "
-                                f"maximum message size of {self.max_message_size} bytes"
-                            )
+            value = bytes(buf[value_start:value_end])
+            if not self.allow_empty_values and len(value) == 0:
+                raise errors.EmptyValueError(tag)
 
-                    # Reset to look for next tag.
-                    point = 0
-                    start = point
-                    in_tag = True
+            if tag == 8 and self.strip_fields_before_begin_string:
+                # Junk fields before BeginString are discarded.
+                self._message_size = 0
+            field_end = value_end + 1
+            self._message_size += field_end - pos
+            self._pairs.append((tag, value))
+            self._pair_spans.append((self._base + pos, self._base + field_end))
+            self._pos = field_end
 
-                    # Loop (point already advanced when truncating the buffer).
-                    continue
+            # Check for a stop_byte without a preceding end-of-field.
+            if buf[value_end] == stop_byte:
+                eom = True
+                break
 
-            # Advance to next byte in the string and loop.
-            point += 1
+            # Check for end of message tag.
+            if tag == self.stop_tag:
+                break
+
+            # If this was a raw data length tag, save the length value.
+            if tag in self._raw_len_tags:
+                if not value.isdigit():
+                    raise errors.RawLengthNotNumberError(f"Raw data length is not a number: {value!r}")
+                self._raw_len = int(value)
+                if self.max_message_size is not None and self._message_size + self._raw_len > self.max_message_size:
+                    raise errors.MessageTooLargeError(
+                        f"Raw data length {self._raw_len} (tag {tag}) exceeds "
+                        f"maximum message size of {self.max_message_size} bytes"
+                    )
 
         # At this point, we have a sequence of pairs parsed from the buffer,
         # and have either a) run of of buffer, b) hit the end-of-message
@@ -487,57 +513,68 @@ class FixParser:
 
         # Check the size of the message so far.  If the message is
         # incomplete, the rest of the buffer is part of it.
-        complete = eom or (len(self.pairs) > 0 and self.pairs[-1][0] == self.stop_tag)
+        complete = eom or (len(self._pairs) > 0 and self._pairs[-1][0] == self.stop_tag)
         if self.max_message_size is not None:
-            size = self.message_size if complete else self.message_size + len(self.buf)
-            if size > self.max_message_size:
+            msg_size = self._message_size if complete else self._message_size + size - self._pos
+            if msg_size > self.max_message_size:
                 raise errors.MessageTooLargeError(
                     f"Message exceeds maximum message size of {self.max_message_size} bytes"
                 )
 
         # No pairs, so no message, so just return None.
-        if len(self.pairs) == 0:
+        if len(self._pairs) == 0:
             return None
 
         # Strip leading junk pairs.
         if self.strip_fields_before_begin_string:
             # Discard pairs until we find the beginning of a message.
-            first = next((i for i, (tag, _) in enumerate(self.pairs) if tag == 8), len(self.pairs))
-            del self.pairs[:first]
-            del self.pair_sizes[:first]
+            first = next((i for i, (tag, _) in enumerate(self._pairs) if tag == 8), len(self._pairs))
+            del self._pairs[:first]
+            del self._pair_spans[:first]
 
-            if len(self.pairs) == 0:
-                self.message_size = 0
+            if len(self._pairs) == 0:
+                self._message_size = 0
                 return None
 
         # Check first pair is FIX BeginString.
-        if not self.allow_missing_begin_string and self.pairs[0][0] != 8:
+        if not self.allow_missing_begin_string and self._pairs[0][0] != 8:
             raise errors.FieldOrderError()
 
         # If we don't have an explicit end-of-message byte, check
         # the last pair has the configured stop_tag, otherwise
         # return None and wait for more data.
-        if not eom and self.pairs[-1][0] != self.stop_tag:
+        if not eom and self._pairs[-1][0] != self.stop_tag:
             return None
 
         # Extract message.
         m = FixMessage(validate=False)
-        for tag, value in self.pairs:
-            m.append_pair(tag, value)
-        pairs, sizes = self.pairs, self.pair_sizes
-        self.pairs = []
-        self.pair_sizes = []
-        self.message_size = 0
+        for tag, value in self._pairs:
+            m._store(b"%d" % tag, tag, value, False)
+        pairs, spans = self._pairs, self._pair_spans
+        self._pairs = []
+        self._pair_spans = []
+        self._message_size = 0
 
+        # The message's bytes are still in the buffer: they're only
+        # discarded by the next _compact().
         if self.validate_body_length:
-            self._check_body_length(pairs, sizes, m)
+            self._check_body_length(pairs, spans, m)
         if self.validate_checksum:
-            self._check_checksum(pairs, sizes, m)
+            self._check_checksum(pairs, spans, m)
 
         return m
 
+    def _byte_sum(self, spans):
+        """(Internal) Return the sum of the bytes of the given fields.
+
+        Fields are usually contiguous, but a byte that isn't part of any
+        field (such as a stop byte that ended a rejected message) can
+        separate them, and isn't counted."""
+        base = self._base
+        return sum(sum(self._buf[start - base : end - base]) for start, end in spans)
+
     @staticmethod
-    def _check_body_length(pairs, sizes, m):
+    def _check_body_length(pairs, spans, m):
         """(Internal) Check the BodyLength (9) field of a parsed message."""
         index = 1 if pairs[0][0] == 8 else 0
         if len(pairs) <= index or pairs[index][0] != 9:
@@ -545,8 +582,10 @@ class FixParser:
                 "BodyLength (9) is missing, or doesn't immediately follow BeginString (8)", message=m
             )
 
+        # The body is the fields after BodyLength, up to CheckSum (if
+        # present).
         end = len(pairs) - 1 if pairs[-1][0] == 10 else len(pairs)
-        expected = sum(size for size, _ in sizes[index + 1 : end])
+        expected = sum(field_end - field_start for field_start, field_end in spans[index + 1 : end])
         received = pairs[index][1]
         if not received.isdigit() or int(received) != expected:
             raise errors.BadMessageLengthError(
@@ -556,16 +595,15 @@ class FixParser:
                 message=m,
             )
 
-    @staticmethod
-    def _check_checksum(pairs, sizes, m):
+    def _check_checksum(self, pairs, spans, m):
         """(Internal) Check the CheckSum (10) field of a parsed message."""
         if pairs[-1][0] != 10:
-            expected = sum(total for _, total in sizes) % 256
+            expected = self._byte_sum(spans) % 256
             raise errors.BadChecksumValueError(
                 "CheckSum (10) is missing, or isn't the last field", expected=expected, message=m
             )
 
-        expected = sum(total for _, total in sizes[:-1]) % 256
+        expected = self._byte_sum(spans[:-1]) % 256
         received = pairs[-1][1]
         if len(received) != 3 or not received.isdigit() or int(received) != expected:
             raise errors.BadChecksumValueError(

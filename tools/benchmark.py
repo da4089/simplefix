@@ -97,6 +97,24 @@ def parse_all(buf, chunk=None):
     return count
 
 
+def parse_received(buf, size):
+    """Parse every message in buf, as received with socket.recv_into().
+
+    Each piece is copied into a reused bytearray of the given size, and
+    a memoryview of it is appended."""
+    parser = simplefix.FixParser(max_message_size=None)
+    receive = bytearray(size)
+    view = memoryview(receive)
+    count = 0
+    for i in range(0, len(buf), size):
+        piece = buf[i : i + size]
+        receive[: len(piece)] = piece
+        parser.append_buffer(view[: len(piece)])
+        while parser.get_message() is not None:
+            count += 1
+    return count
+
+
 def parse_stream(encoded, count):
     """Append and parse count messages, one at a time."""
     parser = simplefix.FixParser()
@@ -119,6 +137,9 @@ def main():
         cases.append((f"parse {count} messages from one buffer", count, lambda buf=buf: parse_all(buf)))
 
     cases.append(("parse 1000 messages, one per append", 1000, lambda: parse_stream(encoded, 1000)))
+
+    received = encoded * 4000
+    cases.append(("parse 4000 messages, 64 KiB recv_into", 4000, lambda: parse_received(received, 65536)))
 
     raw = simplefix.FixMessage()
     raw.append_pair(8, "FIX.4.4")

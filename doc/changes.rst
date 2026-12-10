@@ -106,16 +106,17 @@ v1.0.18
 * The parser can check each message's BodyLength (9) and CheckSum (10)
   values, with the new `validate_body_length` and `validate_checksum`
   options (or `set_validate_body_length()` and
-  `set_validate_checksum()`).  Both are off by default.  A failed check
-  raises `BadMessageLengthError` or `BadChecksumValueError`, with the
-  calculated and received values and the parsed message as attributes;
-  the message is removed from the buffer, so parsing can continue with
-  the next one.
-* Added the 12 data fields from later FIX Latest extension packs to the
-  parser's raw data table, so their values can contain SOH: 2716, 2719,
-  2722, 2798, 2801, 2808, 2814, 2972, 3109, 42452, 42653 and 42948
-  (each with its length field, as listed in the FIX Latest Orchestra
-  repository).
+  `set_validate_checksum()`).  Both are off by default.
+* Updated the raw data tag lists with the changes from FIX.latest.
+* The parser is faster, and no longer slows down as its buffer grows:
+  parsing a buffer of many messages, or a large message appended in
+  small pieces, now takes time in proportion to its size.
+* **Behaviour change:** the internal state attributes of `FixParser`
+  objects are now explicitly private.  Those that are intended for
+  public use have accessor functions.
+* `remove_raw()` still raises `ValueError` for a tag that isn't
+  listed, but now changes nothing if either tag isn't listed.
+  Previously, it could remove the length tag and then raise.
 
 v1.0.17 (2023-09-12)
 --------------------
