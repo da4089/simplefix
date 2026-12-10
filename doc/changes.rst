@@ -111,6 +111,9 @@ v1.0.18
 * The parser is faster, and no longer slows down as its buffer grows:
   parsing a buffer of many messages, or a large message appended in
   small pieces, now takes time in proportion to its size.
+* `encode()` is about twice as fast, and comparing messages (`==`)
+  now takes time in proportion to the number of fields, rather than
+  its square.
 * **Behaviour change:** the internal state attributes of `FixParser`
   objects are now explicitly private.  Those that are intended for
   public use have accessor functions.

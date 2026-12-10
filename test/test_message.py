@@ -28,7 +28,7 @@ import enum
 
 import pytest
 
-from simplefix import FixMessage
+from simplefix import FixMessage, FixParser
 from simplefix.message import fix_tag, fix_val
 
 
@@ -888,3 +888,62 @@ def test_to_string_invalid_utf8():
     msg.append_data(95, 96, b"\xff\x00raw\x01")
     msg.append_pair(58, "ok")
     assert msg.to_string() == "95=6|96=\\xff\x00raw\x01|58=ok"
+
+
+def _fields(*pairs):
+    """Make a message from (tag, value) pairs."""
+    msg = FixMessage()
+    for tag, value in pairs:
+        msg.append_pair(tag, value)
+    return msg
+
+
+def test_compare_any_order():
+    """Messages with the same fields in a different order are equal."""
+    a = _fields((8, "FIX.4.2"), (35, "D"), (11, "a"), (58, "b"))
+    b = _fields((58, "b"), (11, "a"), (35, "D"), (8, "FIX.4.2"))
+    assert a == b
+
+
+def test_compare_counts_duplicates():
+    """Repeated fields must be repeated the same number of times."""
+    a = _fields((35, "D"), (58, "x"), (58, "x"), (58, "y"))
+    b = _fields((35, "D"), (58, "x"), (58, "y"), (58, "y"))
+    assert a != b
+    assert a == _fields((58, "y"), (58, "x"), (35, "D"), (58, "x"))
+
+
+def test_compare_unhashable_pairs():
+    """Fields changed directly to unhashable values still compare."""
+    a = _fields((35, "D"), (58, "x"))
+    b = _fields((35, "D"))
+    b.pairs.append((b"58", bytearray(b"x")))
+    assert a == b
+    b.pairs[-1] = (b"58", bytearray(b"y"))
+    assert a != b
+
+
+def test_encode_round_trip_checks():
+    """Encoded messages pass the parser's BodyLength and CheckSum checks."""
+    msg = _fields((8, "FIX.4.4"), (35, "D"), (49, "SENDER"), (58, "été"))
+    msg.append_data(95, 96, b"\x01\xff=raw")
+    msg.append_pair(52, "20261210-10:00:00.000", header=True)
+    buf = msg.encode()
+    parser = FixParser(validate_checksum=True, validate_body_length=True)
+    parser.append_buffer(buf)
+    parsed = parser.get_message()
+    assert parsed.encode() == buf
+
+
+def test_encode_field_order():
+    """encode() writes 8, 9 and 35 first and 10 last, whatever their stored order."""
+    msg = _fields((58, "x"), (10, "999"), (35, "D"), (9, "1"), (8, "FIX.4.2"))
+    assert msg.encode() == b"8=FIX.4.2\x019=10\x0135=D\x0158=x\x0110=004\x01"
+
+
+def test_encode_tags_not_bytes():
+    """Integer and str tags put into 'pairs' directly are written normally."""
+    msg = _fields((8, "FIX.4.2"), (35, "D"))
+    msg.pairs.append((58, b"x"))
+    msg.pairs.append(("049", b"y"))
+    assert msg.encode() == _fields((8, "FIX.4.2"), (35, "D"), (58, "x"), (49, "y")).encode()

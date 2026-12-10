@@ -34,12 +34,16 @@
 # added in the correct location, and with correct values.  You can
 # supply these tags in the wrong order for testing error handling.
 
+import collections
 import datetime
 import numbers
 import warnings
 
 from . import errors
 from .constants import SOH_STR
+
+# Fields that encode() writes itself, in the header and trailer.
+_ENCODE_SKIP_TAGS = frozenset((b"8", b"9", b"35", b"10"))
 
 _UTC = datetime.timezone.utc
 
@@ -705,49 +709,35 @@ class FixMessage:
 
         This function does no further validation of the message content.
         """
-        buf = b""
         if raw:
-            # Walk pairs, creating string.
-            for tag, value in self.pairs:
-                buf += tag + b"=" + value + SOH_STR
+            return b"".join([tag + b"=" + value + SOH_STR for tag, value in self.pairs])
 
-            return buf
-
-        # Cooked.
+        # Cooked: the body is the message type, then the other fields.
+        parts = [b"35=", self.message_type, SOH_STR]
         for tag, value in self.pairs:
-            try:
-                tag_int = int(tag)
-            except (TypeError, ValueError) as e:
-                raise errors.TagNotNumberError(f"Tag is not a number: {tag!r}") from e
-            if tag_int in (8, 9, 35, 10):
+            if tag.__class__ is not bytes or not tag.isdigit() or tag[0] == 0x30:
+                # Not already in its normal form (digits, with no
+                # leading zero), so normalise it.
+                try:
+                    tag = b"%d" % int(tag)
+                except (TypeError, ValueError) as e:
+                    raise errors.TagNotNumberError(f"Tag is not a number: {tag!r}") from e
+            if tag in _ENCODE_SKIP_TAGS:
                 continue
-            buf += str(tag_int).encode("ASCII") + b"=" + value + SOH_STR
+            parts.append(tag + b"=" + value + SOH_STR)
 
-        # Prepend the message type.
         if self.message_type is None:
             raise ValueError("No message type set")
-
-        buf = b"35=" + self.message_type + SOH_STR + buf
-
-        # Calculate body length.
-        #
-        # From first byte after body length field, to the delimiter
-        # before the checksum (which shouldn't be there yet).
-        body_length = len(buf)
-
-        # Prepend begin-string and body-length.
         if not self.begin_string:
             raise ValueError("No begin string set")
+        body = b"".join(parts)
 
-        buf = b"8=" + self.begin_string + SOH_STR + b"9=" + fix_val(f"{body_length}") + SOH_STR + buf
-
-        # Calculate and append the checksum.
-        checksum = 0
-        for c in buf:
-            checksum += c
-        buf += b"10=" + fix_val(f"{checksum % 256:03}") + SOH_STR
-
-        return buf
+        # BodyLength is the length of the body: from the byte after the
+        # BodyLength field's SOH, up to (and including) the SOH before
+        # the CheckSum.  CheckSum is the sum of all the bytes before it.
+        header = b"8=" + self.begin_string + SOH_STR + b"9=%d" % len(body) + SOH_STR
+        checksum = (sum(header) + sum(body)) % 256
+        return b"".join((header, body, b"10=%03d" % checksum, SOH_STR))
 
     def __str__(self):
         """Return string form of message contents."""
@@ -785,11 +775,15 @@ class FixMessage:
         if len(self.pairs) != len(other.pairs):
             return False
 
-        # Clone our pairs list.
-        tmp = []
-        for pair in self.pairs:
-            tmp.append((pair[0], pair[1]))
+        # Compare the fields in any order, counting duplicates.
+        try:
+            return collections.Counter(self.pairs) == collections.Counter(other.pairs)
+        except TypeError:
+            # A field that can't be hashed (only possible if 'pairs'
+            # was changed directly): compare one field at a time.
+            pass
 
+        tmp = [(pair[0], pair[1]) for pair in self.pairs]
         for pair in other.pairs:
             try:
                 tmp.remove(pair)
