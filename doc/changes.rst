@@ -129,6 +129,23 @@ v1.0.18
 * `encode()` is about twice as fast, and comparing messages (`==`)
   now takes time in proportion to the number of fields, rather than
   its square.
+* Comparing a `FixMessage` with an object of another type now returns
+  `NotImplemented` from `__eq__`, so Python asks the other object
+  (comparisons with ordinary objects are still unequal).
+* The deprecation warnings for `append_time()` and
+  `set_message_terminator()` now point at the calling code.
+* `len()` works on a `FixMessage`, giving its number of fields (as
+  `count()` does).  **Behaviour change:** as a result, an empty message
+  is now false (for example, in `if message:`).  Messages returned by
+  `FixParser.get_message()` always have fields, so checking its result
+  with `if message:` is unaffected.
+* `FixMessage`, `FixParser` and the `errors` module are now explicitly
+  exported by the package, so type checkers accept them (for example,
+  `simplefix.FixMessage`).
+* Added type annotations throughout, and a `py.typed` marker, so type
+  checkers (such as mypy and pyright) check code that uses simplefix.
+  Values returned by `get()`, `remove()`, `get_message_type()` and so on
+  are typed as `bytes | None`, and `encode()` as `bytes`.
 * **Behaviour change:** the internal state attributes of `FixParser`
   objects are now explicitly private.  Those that are intended for
   public use have accessor functions.

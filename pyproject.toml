@@ -98,3 +98,10 @@ extend-ignore = ["E203", "E701", "E704"]
 extend-exclude = ["dev", ".venv", "doc/_build"]
 # The package namespace re-exports its submodules' contents.
 per-file-ignores = ["simplefix/__init__.py: F401, F403"]
+
+# Type checking of the package (not the tests).  Run through pre-commit:
+# "uv run pre-commit run mypy --all-files".
+[tool.mypy]
+files = ["simplefix"]
+python_version = "3.10"
+strict = true

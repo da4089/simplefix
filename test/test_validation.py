@@ -383,8 +383,8 @@ def _round_trip(data):
     [
         (b"a\x01b", b"a\x01b"),
         (bytearray(b"a\x01b"), b"a\x01b"),
-        ("café", "café".encode("UTF-8")),
-        ("☕\x01", "☕\x01".encode("UTF-8")),
+        ("café", "café".encode()),
+        ("☕\x01", "☕\x01".encode()),
         (memoryview(array.array("i", [1, 2])), array.array("i", [1, 2]).tobytes()),
         (12345, b"12345"),
     ],

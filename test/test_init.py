@@ -1,7 +1,7 @@
 #! /usr/bin/env python
 ########################################################################
 # SimpleFIX
-# Copyright (C) 2016-2022, David Arnold.
+# Copyright (C) 2016-2026, David Arnold.
 #
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal
@@ -53,3 +53,12 @@ def test_pretty_print_bytearray_input():
     out = simplefix.pretty_print(bytearray(b"1=2\x013=foo\x01"))
     assert out == b"1=2|3=foo|"
     assert type(out) is bytes
+
+
+def test_import_star():
+    """'from simplefix import *' provides the public names."""
+    names = {}
+    exec("from simplefix import *", names)
+    for name in ("FixMessage", "FixParser", "pretty_print", "errors", "SOH_STR", "TAG_ACCOUNT", "MSGTYPE_LOGON"):
+        assert name in names, name
+    assert names["errors"].ParsingError is simplefix.errors.ParsingError

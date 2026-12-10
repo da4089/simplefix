@@ -155,7 +155,8 @@ def main():
     for i in range(2000):
         big.append_pair(1000 + i, f"value{i}")
     reverse = simplefix.FixMessage()
-    reverse.pairs = list(reversed(big.pairs))
+    for i in reversed(range(2000)):
+        reverse.append_pair(1000 + i, f"value{i}")
     cases.append(("compare messages of 2000 fields (==)", 1, lambda: big == reverse))
 
     print(f"simplefix {simplefix.__version__}, {len(encoded)}-byte order message, best of {args.repeat} runs")

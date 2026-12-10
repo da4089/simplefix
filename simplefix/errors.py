@@ -1,7 +1,6 @@
-#! /usr/bin/env python
 ########################################################################
 # SimpleFIX
-# Copyright (C) 2018-2023, David Arnold.
+# Copyright (C) 2018-2026, David Arnold.
 #
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal
@@ -24,6 +23,11 @@
 ########################################################################
 
 """Exceptions."""
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .message import FixMessage
 
 
 class ParserConfigError(Exception):
@@ -77,7 +81,13 @@ class _MessageCheckError(ParsingError):
     continue with the following message.
     """
 
-    def __init__(self, text, expected=None, received=None, message=None):
+    def __init__(
+        self,
+        text: str,
+        expected: int | None = None,
+        received: bytes | None = None,
+        message: "FixMessage | None" = None,
+    ) -> None:
         super().__init__(text)
         self.expected = expected
         self.received = received

@@ -1,7 +1,6 @@
-#! /usr/bin/env python
 ########################################################################
 # SimpleFIX
-# Copyright (C) 2016-2023, David Arnold.
+# Copyright (C) 2016-2026, David Arnold.
 #
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal
@@ -25,14 +24,15 @@
 
 """A simple FIX protocol implementation for Python."""
 
+from . import errors as errors
 from .constants import *
-from .message import FixMessage
-from .parser import FixParser
+from .message import FixMessage as FixMessage
+from .parser import FixParser as FixParser
 
 __version__ = "1.0.18"
 
 
-def pretty_print(buf, sep="|"):
+def pretty_print(buf: bytes | bytearray | memoryview, sep: str | bytes = "|") -> bytes:
     """Pretty-print a raw FIX buffer.
 
     :param buf: Byte sequence containing raw message.

@@ -1255,3 +1255,11 @@ def test_append_buffer_copies():
     receive[:] = b"x" * len(receive)
     parser.append_buffer(buf[30:])
     assert parser.get_message().get(58) == b"hello"
+
+
+def test_set_message_terminator_warning_points_at_caller():
+    """The set_message_terminator() deprecation warning names the caller's line."""
+    parser = FixParser()
+    with pytest.warns(DeprecationWarning, match="set_message_terminator") as record:
+        parser.set_message_terminator(tag=10)
+    assert record[0].filename == __file__

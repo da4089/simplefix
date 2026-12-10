@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 #
 # SimpleFIX documentation build configuration file, created by
 # sphinx-quickstart on Sun Sep 10 21:53:52 2017.
@@ -45,7 +44,7 @@ master_doc = "index"
 
 # General information about the project.
 project = "SimpleFIX"
-copyright = "2016-2023, David Arnold"
+copyright = "2016-2026, David Arnold"
 author = "David Arnold"
 
 # The version info for the project you're documenting, acts as replacement for

@@ -1,7 +1,7 @@
 #! /usr/bin/env python
 ########################################################################
 # SimpleFIX
-# Copyright (C) 2016-2023, David Arnold.
+# Copyright (C) 2016-2026, David Arnold.
 #
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal
@@ -159,6 +159,33 @@ def test_compare_not_message():
     msg = FixMessage()
     msg.append_pair(1, 1)
     assert not (msg == object())
+    assert msg != object()
+    assert msg != 1
+    assert msg.__eq__(object()) is NotImplemented
+
+
+def test_compare_other_type_decides():
+    """An object that can compare itself with a message gets to answer."""
+
+    class MatchesAnything:
+        def __eq__(self, other):
+            return True
+
+    msg = FixMessage()
+    msg.append_pair(1, 1)
+    assert msg == MatchesAnything()
+    assert not (msg != MatchesAnything())
+
+
+def test_compare_not_equal_operator():
+    """!= is the inverse of == for messages."""
+    a = FixMessage()
+    a.append_pair(8, "FIX.4.2")
+    b = FixMessage()
+    b.append_pair(8, "FIX.4.2")
+    assert not (a != b)
+    b.append_pair(35, "D")
+    assert a != b
 
 
 def test_compare_not_equal_extra_field_in_a():
@@ -1000,3 +1027,62 @@ def test_deprecated_attribute_set(name, value, check):
         setattr(msg, name, value)
     assert record[0].filename == __file__
     assert check(msg)
+
+
+def test_append_time_warning_points_at_caller():
+    """The append_time() deprecation warning names the caller's line."""
+    msg = FixMessage()
+    with pytest.warns(DeprecationWarning, match="append_time") as record:
+        msg.append_time(52)
+    assert record[0].filename == __file__
+
+
+def test_len():
+    """len() is the number of fields, as count() is."""
+    msg = FixMessage()
+    assert len(msg) == 0
+    msg.append_pair(8, "FIX.4.2")
+    msg.append_pair(35, "A")
+    msg.append_pair(58, "x")
+    msg.append_pair(58, "y")
+    assert len(msg) == msg.count() == 4
+
+
+def test_empty_message_is_false():
+    """An empty message is false; a message with fields is true."""
+    msg = FixMessage()
+    assert not msg
+    msg.append_pair(35, "0")
+    assert msg
+
+
+def test_parsed_message_is_true():
+    """Messages from the parser always have fields, so are true."""
+    parser = FixParser()
+    parser.append_buffer(b"8=FIX.4.2\x019=5\x0135=0\x0110=161\x01")
+    msg = parser.get_message()
+    assert msg
+
+
+def test_iteration():
+    """Iteration gives each field as an integer tag and bytes value, in order."""
+    msg = _fields((8, "FIX.4.2"), (35, "A"), (108, 30), (58, "x"), (58, "y"))
+    assert list(msg) == [(8, b"FIX.4.2"), (35, b"A"), (108, b"30"), (58, b"x"), (58, b"y")]
+    assert list(msg) == [msg[i] for i in range(len(msg))]
+
+
+def test_iteration_tags_as_stored():
+    """Tags stored in other forms are iterated as integers, like msg[n]."""
+    msg = FixMessage()
+    msg.append_pair("035", "D")
+    msg.append_pair(" 49", "SENDER")
+    assert list(msg) == [(35, b"D"), (49, b"SENDER")]
+    assert list(msg) == [msg[0], msg[1]]
+
+
+def test_index_out_of_range():
+    """Indexing past the last field raises IndexError."""
+    msg = _fields((8, "FIX.4.2"), (35, "A"))
+    assert msg[1] == (35, b"A")
+    with pytest.raises(IndexError):
+        msg[2]

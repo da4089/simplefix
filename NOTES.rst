@@ -81,7 +81,9 @@ of date.
 Formatting and Lint Checks
 ==========================
 
-Code is formatted with black and isort, and checked with flake8.  Their
+Code is formatted with black and isort, and checked with flake8.  The
+package (but not the tests) is type-checked with mypy, in strict mode:
+every function in `simplefix/` must have type annotations.  Their
 settings are in `pyproject.toml`, and pre-commit (configured in
 `.pre-commit-config.yaml`) runs them, using the tool versions pinned
 there.  pre-commit also runs some file hygiene checks: trailing
@@ -101,7 +103,8 @@ To run all the checks over every file (as CI does):
    uv run pre-commit run --all-files
 
 Or just one of them, using its hook id from `.pre-commit-config.yaml`
-(for example `black`, `isort`, `flake8`, or `trailing-whitespace`):
+(for example `black`, `isort`, `flake8`, `mypy`, or
+`trailing-whitespace`):
 
 .. code-block:: bash
 

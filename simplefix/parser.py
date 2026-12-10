@@ -1,4 +1,3 @@
-#! /usr/bin/env python
 ########################################################################
 # SimpleFIX
 # Copyright (C) 2016-2026, David Arnold.
@@ -24,10 +23,8 @@
 ########################################################################
 
 import warnings
-from typing import Optional
 
-from simplefix import errors
-
+from . import errors
 from .constants import SOH_BYTE
 from .data import RAW_DATA_TAGS, RAW_LEN_TAGS
 from .message import FixMessage, _fix_val
@@ -61,11 +58,11 @@ class FixParser:
         allow_missing_begin_string: bool = False,
         strip_fields_before_begin_string: bool = True,
         stop_tag: int = DEFAULT_STOP_TAG,
-        stop_byte: Optional[bytes] = None,
-        max_message_size: Optional[int] = DEFAULT_MAX_MESSAGE_SIZE,
+        stop_byte: bytes | None = None,
+        max_message_size: int | None = DEFAULT_MAX_MESSAGE_SIZE,
         validate_checksum: bool = False,
         validate_body_length: bool = False,
-    ):
+    ) -> None:
         """Constructor.
 
         :param allow_empty_values: If set, an empty field value is
@@ -91,10 +88,10 @@ class FixParser:
         wrong, badly formatted, missing, or misplaced.
         """
         # Raw field length tags.
-        self._raw_len_tags = set(RAW_LEN_TAGS)
+        self._raw_len_tags: set[int] = set(RAW_LEN_TAGS)
 
         # Raw field data tags.
-        self._raw_data_tags = set(RAW_DATA_TAGS)
+        self._raw_data_tags: set[int] = set(RAW_DATA_TAGS)
 
         # Internal buffer used to accumulate message data.  Bytes before
         # '_pos' have been parsed.  Parsed bytes are only discarded from
@@ -108,11 +105,11 @@ class FixParser:
         self._base = 0
 
         # Parsed "tag=value" pairs, not yet returned as a message.
-        self._pairs = []
+        self._pairs: list[tuple[int, bytes]] = []
 
         # For each parsed pair: the stream positions of its first
         # byte, and of the byte after its field separator.
-        self._pair_spans = []
+        self._pair_spans: list[tuple[int, int]] = []
 
         # Parsed length of data field.
         self._raw_len = 0
@@ -123,10 +120,10 @@ class FixParser:
         # Behaviour flags.
 
         # Stop tag (default).
-        self.stop_tag = stop_tag
+        self.stop_tag: int | None = stop_tag
 
         # Stop character (optional).
-        self.stop_byte = ord(stop_byte) if stop_byte is not None else None
+        self.stop_byte: int | None = ord(stop_byte) if stop_byte is not None else None
 
         # Don't insist on an 8= tag at the start of a message.
         self.allow_missing_begin_string = allow_missing_begin_string
@@ -138,7 +135,7 @@ class FixParser:
         self.strip_fields_before_begin_string = strip_fields_before_begin_string
 
         # Maximum size of one message.
-        self.max_message_size = None
+        self.max_message_size: int | None = None
         self.set_max_message_size(max_message_size)
 
         # Check CheckSum (10) and BodyLength (9) values.
@@ -151,7 +148,7 @@ class FixParser:
                 "Can't set 'allow_missing_begin_string' " "and 'strip_fields_before_begin_string' " "simultaneously."
             )
 
-    def set_stop_tag(self, value: int = DEFAULT_STOP_TAG):
+    def set_stop_tag(self, value: int = DEFAULT_STOP_TAG) -> None:
         """Set the tag number of the final field in a message.
 
         :param value: Final field tag number.
@@ -162,7 +159,7 @@ class FixParser:
         """
         self.stop_tag = value
 
-    def set_stop_byte(self, value: Optional[bytes] = None):
+    def set_stop_byte(self, value: bytes | None = None) -> None:
         """Set a byte value that will terminate a message.
 
         :param value: Byte (character) value, usually CR or LF.
@@ -176,7 +173,7 @@ class FixParser:
         """
         self.stop_byte = ord(value) if value is not None else None
 
-    def set_allow_missing_begin_string(self, value=True):
+    def set_allow_missing_begin_string(self, value: bool = True) -> None:
         """If set, the first field of a message must be BeginString (8).
 
         :param value: If True, check first field is begin.
@@ -189,7 +186,7 @@ class FixParser:
         """
         self.allow_missing_begin_string = value
 
-    def set_allow_empty_values(self, value=True):
+    def set_allow_empty_values(self, value: bool = True) -> None:
         """Accept a zero-length value when parsing.
 
         :param value: If False, raise exception for zero-length values
@@ -204,7 +201,7 @@ class FixParser:
         """
         self.allow_empty_values = value
 
-    def set_strip_fields_before_begin_string(self, value: bool = True):
+    def set_strip_fields_before_begin_string(self, value: bool = True) -> None:
         """Choose whether to discard any fields parsed before 8=FIX.
 
         :param value: If set, discard any fields before the BeginString (8).
@@ -214,7 +211,7 @@ class FixParser:
         """
         self.strip_fields_before_begin_string = value
 
-    def set_max_message_size(self, value: Optional[int] = DEFAULT_MAX_MESSAGE_SIZE):
+    def set_max_message_size(self, value: int | None = DEFAULT_MAX_MESSAGE_SIZE) -> None:
         """Set the maximum size of a single message.
 
         :param value: Maximum size in bytes, or None for no limit.
@@ -231,7 +228,7 @@ class FixParser:
             raise errors.ParserConfigError(f"max_message_size must be a positive integer or None, not {value!r}")
         self.max_message_size = value
 
-    def set_validate_checksum(self, value: bool = True):
+    def set_validate_checksum(self, value: bool = True) -> None:
         """Check the CheckSum (10) field of each message.
 
         :param value: If True, check the CheckSum; if False, don't.
@@ -249,7 +246,7 @@ class FixParser:
         """
         self.validate_checksum = value
 
-    def set_validate_body_length(self, value: bool = True):
+    def set_validate_body_length(self, value: bool = True) -> None:
         """Check the BodyLength (9) field of each message.
 
         :param value: If True, check the BodyLength; if False, don't.
@@ -269,7 +266,7 @@ class FixParser:
         """
         self.validate_body_length = value
 
-    def set_message_terminator(self, tag=None, char=None):
+    def set_message_terminator(self, tag: int | None = None, char: bytes | None = None) -> None:
         """Set the end-of-message detection scheme.
 
         :param tag: FIX tag number of terminating field.  Default is 10.
@@ -291,6 +288,7 @@ class FixParser:
             "deprecated. Use set_stop_tag(), set_stop_byte(), "
             "or constructor keywords instead",
             DeprecationWarning,
+            stacklevel=2,
         )
 
         if tag is not None and char is not None:
@@ -303,7 +301,7 @@ class FixParser:
             self.stop_tag = None
             self.stop_byte = ord(char) if char is not None else None
 
-    def add_raw(self, length_tag, value_tag):
+    def add_raw(self, length_tag: int, value_tag: int) -> None:
         """Define the tags used for a private raw data field.
 
         :param length_tag: tag number of length field.
@@ -319,7 +317,7 @@ class FixParser:
         self._raw_len_tags.add(length_tag)
         self._raw_data_tags.add(value_tag)
 
-    def remove_raw(self, length_tag, value_tag):
+    def remove_raw(self, length_tag: int, value_tag: int) -> None:
         """Remove the tags for a data type field.
 
         :param length_tag: tag number of the length field.
@@ -336,7 +334,7 @@ class FixParser:
         self._raw_len_tags.remove(length_tag)
         self._raw_data_tags.remove(value_tag)
 
-    def reset(self):
+    def reset(self) -> None:
         """Reset the internal parser state.
 
         This will discard any appended buffer content, and any fields
@@ -350,7 +348,7 @@ class FixParser:
         self._raw_len = 0
         self._message_size = 0
 
-    def append_buffer(self, buf):
+    def append_buffer(self, buf: bytes | bytearray | memoryview | str) -> None:
         """Append a byte string to the parser buffer.
 
         :param buf: bytes, bytearray or memoryview to append.  A str is
@@ -372,11 +370,11 @@ class FixParser:
         else:
             self._buf += _fix_val(buf)
 
-    def get_buffer(self):
+    def get_buffer(self) -> bytes:
         """Return the buffered bytes that haven't been parsed yet."""
         return bytes(self._buf[self._pos :])
 
-    def _compact(self):
+    def _compact(self) -> None:
         """(Internal) Discard parsed bytes from the front of the buffer.
 
         The bytes of fields not yet returned in a message are kept.  To
@@ -388,7 +386,7 @@ class FixParser:
             self._base += keep
             self._pos -= keep
 
-    def get_message(self):
+    def get_message(self) -> FixMessage | None:
         """Process the accumulated buffer and return the first message.
 
         If the buffer starts with FIX fields other than BeginString
@@ -564,7 +562,7 @@ class FixParser:
 
         return m
 
-    def _byte_sum(self, spans):
+    def _byte_sum(self, spans: list[tuple[int, int]]) -> int:
         """(Internal) Return the sum of the bytes of the given fields.
 
         Fields are usually contiguous, but a byte that isn't part of any
@@ -574,7 +572,7 @@ class FixParser:
         return sum(sum(self._buf[start - base : end - base]) for start, end in spans)
 
     @staticmethod
-    def _check_body_length(pairs, spans, m):
+    def _check_body_length(pairs: list[tuple[int, bytes]], spans: list[tuple[int, int]], m: FixMessage) -> None:
         """(Internal) Check the BodyLength (9) field of a parsed message."""
         index = 1 if pairs[0][0] == 8 else 0
         if len(pairs) <= index or pairs[index][0] != 9:
@@ -595,7 +593,7 @@ class FixParser:
                 message=m,
             )
 
-    def _check_checksum(self, pairs, spans, m):
+    def _check_checksum(self, pairs: list[tuple[int, bytes]], spans: list[tuple[int, int]], m: FixMessage) -> None:
         """(Internal) Check the CheckSum (10) field of a parsed message."""
         if pairs[-1][0] != 10:
             expected = self._byte_sum(spans) % 256
