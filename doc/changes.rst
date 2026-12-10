@@ -129,6 +129,11 @@ v1.0.18
 * `encode()` is about twice as fast, and comparing messages (`==`)
   now takes time in proportion to the number of fields, rather than
   its square.
+* Comparing a `FixMessage` with an object of another type now returns
+  `NotImplemented` from `__eq__`, so Python asks the other object
+  (comparisons with ordinary objects are still unequal).
+* The deprecation warnings for `append_time()` and
+  `set_message_terminator()` now point at the calling code.
 * **Behaviour change:** the internal state attributes of `FixParser`
   objects are now explicitly private.  Those that are intended for
   public use have accessor functions.

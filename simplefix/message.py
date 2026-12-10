@@ -1,4 +1,3 @@
-#! /usr/bin/env python
 ########################################################################
 # SimpleFIX
 # Copyright (C) 2016-2026, David Arnold.
@@ -385,6 +384,7 @@ class FixMessage:
             "Use append_utc_timestamp() or append_tz_timestamp() "
             "instead.",
             DeprecationWarning,
+            stacklevel=2,
         )
         if timestamp is None:
             t = datetime.datetime.now(_UTC)
@@ -621,7 +621,7 @@ class FixMessage:
         if im < 0 or im > 59:
             raise ValueError(f"Minute value `m` ({im}) out of range 0 to 59")
 
-        v = "%02u:%02u" % (ih, im)
+        v = f"{ih:02}:{im:02}"
 
         if s is not None:
             isec = int(s)
@@ -836,11 +836,14 @@ class FixMessage:
 
         :param other: Message to compare.
 
-        Compares the tag=value pairs, message_type and FIX version
-        of this message against the `other`.
+        Messages are equal if they have the same fields (tag=value
+        pairs), in any order, with any repeated field repeated the same
+        number of times.  Comparing with anything other than a
+        FixMessage returns NotImplemented, so Python can ask the other
+        object (and otherwise treats them as unequal).
         """
         if not isinstance(other, FixMessage):
-            return False
+            return NotImplemented
 
         # Check pairs list lengths.
         if len(self._pairs) != len(other._pairs):
@@ -863,16 +866,6 @@ class FixMessage:
                 return False
 
         return True
-
-    def __ne__(self, other):
-        """Inverse compare with another FixMessage.
-
-        :param other: Message to compare.
-
-        Compares the tag=value pairs, message_type and FIX version
-        of this message against the `other`.
-        """
-        return not self == other
 
     # Disable hashing, since FixMessage is mutable.
     __hash__ = None

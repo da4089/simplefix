@@ -1,7 +1,7 @@
 #! /usr/bin/env python
 ########################################################################
 # SimpleFIX
-# Copyright (C) 2016-2023, David Arnold.
+# Copyright (C) 2016-2026, David Arnold.
 #
 # Permission is hereby granted, free of charge, to any person obtaining a copy
 # of this software and associated documentation files (the "Software"), to deal
@@ -159,6 +159,33 @@ def test_compare_not_message():
     msg = FixMessage()
     msg.append_pair(1, 1)
     assert not (msg == object())
+    assert msg != object()
+    assert msg != 1
+    assert msg.__eq__(object()) is NotImplemented
+
+
+def test_compare_other_type_decides():
+    """An object that can compare itself with a message gets to answer."""
+
+    class MatchesAnything:
+        def __eq__(self, other):
+            return True
+
+    msg = FixMessage()
+    msg.append_pair(1, 1)
+    assert msg == MatchesAnything()
+    assert not (msg != MatchesAnything())
+
+
+def test_compare_not_equal_operator():
+    """!= is the inverse of == for messages."""
+    a = FixMessage()
+    a.append_pair(8, "FIX.4.2")
+    b = FixMessage()
+    b.append_pair(8, "FIX.4.2")
+    assert not (a != b)
+    b.append_pair(35, "D")
+    assert a != b
 
 
 def test_compare_not_equal_extra_field_in_a():
@@ -1000,3 +1027,11 @@ def test_deprecated_attribute_set(name, value, check):
         setattr(msg, name, value)
     assert record[0].filename == __file__
     assert check(msg)
+
+
+def test_append_time_warning_points_at_caller():
+    """The append_time() deprecation warning names the caller's line."""
+    msg = FixMessage()
+    with pytest.warns(DeprecationWarning, match="append_time") as record:
+        msg.append_time(52)
+    assert record[0].filename == __file__

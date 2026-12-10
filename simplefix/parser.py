@@ -1,4 +1,3 @@
-#! /usr/bin/env python
 ########################################################################
 # SimpleFIX
 # Copyright (C) 2016-2026, David Arnold.
@@ -24,10 +23,8 @@
 ########################################################################
 
 import warnings
-from typing import Optional
 
-from simplefix import errors
-
+from . import errors
 from .constants import SOH_BYTE
 from .data import RAW_DATA_TAGS, RAW_LEN_TAGS
 from .message import FixMessage, _fix_val
@@ -61,8 +58,8 @@ class FixParser:
         allow_missing_begin_string: bool = False,
         strip_fields_before_begin_string: bool = True,
         stop_tag: int = DEFAULT_STOP_TAG,
-        stop_byte: Optional[bytes] = None,
-        max_message_size: Optional[int] = DEFAULT_MAX_MESSAGE_SIZE,
+        stop_byte: bytes | None = None,
+        max_message_size: int | None = DEFAULT_MAX_MESSAGE_SIZE,
         validate_checksum: bool = False,
         validate_body_length: bool = False,
     ):
@@ -162,7 +159,7 @@ class FixParser:
         """
         self.stop_tag = value
 
-    def set_stop_byte(self, value: Optional[bytes] = None):
+    def set_stop_byte(self, value: bytes | None = None):
         """Set a byte value that will terminate a message.
 
         :param value: Byte (character) value, usually CR or LF.
@@ -214,7 +211,7 @@ class FixParser:
         """
         self.strip_fields_before_begin_string = value
 
-    def set_max_message_size(self, value: Optional[int] = DEFAULT_MAX_MESSAGE_SIZE):
+    def set_max_message_size(self, value: int | None = DEFAULT_MAX_MESSAGE_SIZE):
         """Set the maximum size of a single message.
 
         :param value: Maximum size in bytes, or None for no limit.
@@ -291,6 +288,7 @@ class FixParser:
             "deprecated. Use set_stop_tag(), set_stop_byte(), "
             "or constructor keywords instead",
             DeprecationWarning,
+            stacklevel=2,
         )
 
         if tag is not None and char is not None:
