@@ -26,7 +26,7 @@ otherwise, it'll return a ``FixMessage`` instance.
 .. index:: count, get
 
 Once you've received a ``FixMessage`` from ``get_message()``, you can:
-check the number of fields with ``count()``; retrieve the value of a
+check the number of fields with ``count()`` or ``len()``; retrieve the value of a
 field by its tag with ``get()`` (which returns ``None`` if the field
 isn't present); check for a field with ``in``; get a field by its
 position with the built-in ``[ ]`` syntax; or iterate over all the
@@ -36,6 +36,8 @@ values as bytes.
 .. code-block:: pycon
 
     >>> message.count()
+    8
+    >>> len(message)
     8
     >>> message.get(35)
     b'A'

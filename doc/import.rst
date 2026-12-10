@@ -25,9 +25,12 @@ Or
 
 .. index:: import, namespace
 
-Note that the "import \*" form is explicitly supported, with the exposed
-namespace explicitly managed to contain only the public features of the
-package.
+Note that the "import \*" form is supported.  It provides
+``FixMessage``, ``FixParser``, ``pretty_print()``, the ``errors`` module
+(containing the exceptions), and all the constants.  It also currently
+exposes the names of the package's own modules (``constants``,
+``data``, ``message`` and ``parser``), which aren't intended for direct
+use.
 
 All the example code in this document will use the first form, which is
 recommended.

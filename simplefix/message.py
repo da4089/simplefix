@@ -293,6 +293,23 @@ class FixMessage:
         """Return the number of pairs in this message."""
         return len(self._pairs)
 
+    def __len__(self):
+        """Return the number of fields in this message, for len().
+
+        Note that this means an empty message is false (for example, in
+        'if message:').  Messages returned by FixParser.get_message()
+        always have at least one field.
+        """
+        return len(self._pairs)
+
+    def __iter__(self):
+        """Iterate over the fields, as (tag, value) pairs.
+
+        Tags are returned as integers, and values as bytes.
+        """
+        for tag, value in self._pairs:
+            yield int(tag), value
+
     def append_pair(self, tag, value, header=False):
         """Append a tag=value pair to this message.
 
@@ -871,12 +888,12 @@ class FixMessage:
     __hash__ = None
 
     def __getitem__(self, item_index):
-        """Enable messages to be iterated over, and treated as a sequence.
+        """Return the field at a position, as a (tag, value) pair.
 
         :param item_index: Numeric index in range 0 to length - 1
 
-        Supports both 'for tag, value in message' usage, and
-        'message[n]' access.
+        Supports 'message[n]' access.  Tags are returned as integers,
+        and values as bytes.
         """
         if item_index >= len(self._pairs):
             raise IndexError

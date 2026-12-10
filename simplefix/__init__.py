@@ -24,9 +24,10 @@
 
 """A simple FIX protocol implementation for Python."""
 
+from . import errors as errors
 from .constants import *
-from .message import FixMessage
-from .parser import FixParser
+from .message import FixMessage as FixMessage
+from .parser import FixParser as FixParser
 
 __version__ = "1.0.18"
 

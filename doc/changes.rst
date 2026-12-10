@@ -134,6 +134,14 @@ v1.0.18
   (comparisons with ordinary objects are still unequal).
 * The deprecation warnings for `append_time()` and
   `set_message_terminator()` now point at the calling code.
+* `len()` works on a `FixMessage`, giving its number of fields (as
+  `count()` does).  **Behaviour change:** as a result, an empty message
+  is now false (for example, in `if message:`).  Messages returned by
+  `FixParser.get_message()` always have fields, so checking its result
+  with `if message:` is unaffected.
+* `FixMessage`, `FixParser` and the `errors` module are now explicitly
+  exported by the package, so type checkers accept them (for example,
+  `simplefix.FixMessage`).
 * **Behaviour change:** the internal state attributes of `FixParser`
   objects are now explicitly private.  Those that are intended for
   public use have accessor functions.

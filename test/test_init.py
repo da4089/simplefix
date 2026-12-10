@@ -53,3 +53,12 @@ def test_pretty_print_bytearray_input():
     out = simplefix.pretty_print(bytearray(b"1=2\x013=foo\x01"))
     assert out == b"1=2|3=foo|"
     assert type(out) is bytes
+
+
+def test_import_star():
+    """'from simplefix import *' provides the public names."""
+    names = {}
+    exec("from simplefix import *", names)
+    for name in ("FixMessage", "FixParser", "pretty_print", "errors", "SOH_STR", "TAG_ACCOUNT", "MSGTYPE_LOGON"):
+        assert name in names, name
+    assert names["errors"].ParsingError is simplefix.errors.ParsingError
