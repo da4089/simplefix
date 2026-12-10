@@ -25,22 +25,50 @@ otherwise, it'll return a ``FixMessage`` instance.
 
 .. index:: count, get
 
-Once you've received a ``FixMessage`` from ``get_message()``, you can: check
-the number of fields with ``count()``, retrieve the value of a field using
-``get()`` or the built-in ``[ ]`` syntax, or iterate over all the fields
-using ``for ... in ...``.
+Once you've received a ``FixMessage`` from ``get_message()``, you can:
+check the number of fields with ``count()``; retrieve the value of a
+field by its tag with ``get()`` (which returns ``None`` if the field
+isn't present); check for a field with ``in``; get a field by its
+position with the built-in ``[ ]`` syntax; or iterate over all the
+fields using ``for ... in ...``.  Tags are returned as integers, and
+values as bytes.
 
-.. code-block:: python
-    :linenos:
+.. code-block:: pycon
 
-    message.count(49)
-    >>> 1
+    >>> message.count()
+    8
+    >>> message.get(35)
+    b'A'
+    >>> message.get(58) is None
+    True
+    >>> 49 in message
+    True
+    >>> message[0]
+    (8, b'FIX.4.2')
+    >>> for tag, value in message:
+    ...     print(tag, value)
+    ...
+    8 b'FIX.4.2'
+    9 b'37'
+    35 b'A'
+    49 b'SENDER'
+    56 b'TARGET'
+    98 b'0'
+    108 b'30'
+    10 b'220'
 
-    message.get(35)
-    >>> 'A'
+.. index:: get_begin_string, get_message_type
 
-    message["35"]
-    >>> 'A'
+The values of the BeginString (8) and MsgType (35) fields are also
+available from ``get_begin_string()`` and ``get_message_type()``, which
+return ``None`` if the message doesn't have that field.
+
+.. code-block:: pycon
+
+    >>> message.get_begin_string()
+    b'FIX.4.2'
+    >>> message.get_message_type()
+    b'A'
 
 .. index:: repeating group
 
@@ -48,11 +76,10 @@ Members of repeating groups can be accessed using ``get(tag, nth)``, where the
 "nth" value is an integer indicating the number of the group to use (note
 that the first group is number one, not zero).
 
-.. code-block:: python
-    :linenos:
+.. code-block:: pycon
 
-    message = get(9061, 2)
-    >>> 22
+    >>> message.get(9061, 2)
+    b'22'
 
 Parser Options
 ..............

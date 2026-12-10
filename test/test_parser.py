@@ -965,11 +965,10 @@ def test_checksum_badly_formatted(value):
 
 def test_checksum_not_zero_padded():
     """A numerically correct CheckSum without its leading zeros is rejected."""
-    m = FixMessage()
-    for tag, value in ((8, "FIX.4.2"), (35, "D"), (58, "x")):
-        m.append_pair(tag, value)
     for text in ("x", "xx", "xxx", "xxxx", "a", "b", "c", "d", "e"):
-        m.pairs[-1] = (b"58", text.encode())
+        m = FixMessage()
+        for tag, value in ((8, "FIX.4.2"), (35, "D"), (58, text)):
+            m.append_pair(tag, value)
         buf = m.encode()
         if buf[-4:-1].startswith(b"0"):
             break
@@ -1106,7 +1105,7 @@ def _parse_pieces(pieces, parser=None):
     for piece in pieces:
         parser.append_buffer(piece)
         while (m := parser.get_message()) is not None:
-            found.append(m.pairs)
+            found.append(list(m))
     return found, parser
 
 
@@ -1142,7 +1141,7 @@ def test_split_with_stop_byte():
     """Messages ended by a stop byte can be split anywhere."""
     buf = b"8=FIX.4.2\x0135=D\x0158=a\x01\n8=FIX.4.2\x0135=0\x0158=b\n"
     whole, _ = _parse_pieces([buf], FixParser(stop_byte=b"\n"))
-    assert [dict(pairs)[b"58"] for pairs in whole] == [b"a", b"b"]
+    assert [dict(pairs)[58] for pairs in whole] == [b"a", b"b"]
     for i in range(len(buf) + 1):
         found, _ = _parse_pieces([buf[:i], buf[i:]], FixParser(stop_byte=b"\n"))
         assert found == whole, i
@@ -1152,7 +1151,7 @@ def test_many_messages_in_one_buffer():
     """Every message in a large buffer is returned, with the checks on."""
     buf = b"".join(_encoded(text=f"msg{i}") for i in range(2000))
     found, parser = _parse_pieces([buf])
-    assert [dict(pairs)[b"58"] for pairs in found] == [f"msg{i}".encode() for i in range(2000)]
+    assert [dict(pairs)[58] for pairs in found] == [f"msg{i}".encode() for i in range(2000)]
     assert parser.get_buffer() == b""
 
 

@@ -30,7 +30,7 @@ from simplefix import errors
 
 from .constants import SOH_BYTE
 from .data import RAW_DATA_TAGS, RAW_LEN_TAGS
-from .message import FixMessage, fix_val
+from .message import FixMessage, _fix_val
 
 # By default, messages are terminated by the Checksum (10) tag.
 DEFAULT_STOP_TAG = 10
@@ -370,7 +370,7 @@ class FixParser:
             # Copy bytes-like objects straight into the buffer.
             self._buf += buf
         else:
-            self._buf += fix_val(buf)
+            self._buf += _fix_val(buf)
 
     def get_buffer(self):
         """Return the buffered bytes that haven't been parsed yet."""

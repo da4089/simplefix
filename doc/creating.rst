@@ -213,7 +213,7 @@ which will result in the FIX message content (where | represents the SOH):
 Checking Fields
 ...............
 
-.. index:: validate, TagNotNumberError, IllegalTagNumberError, IllegalValueError
+.. index:: validate, set_validate, TagNotNumberError, IllegalTagNumberError, IllegalValueError
 
 A ``FixMessage`` can check each field as it is added, so that a mistake
 (or untrusted input) can't produce a malformed message.  The checks are
@@ -255,9 +255,9 @@ All of these exceptions are subclasses of ``ValueError``.
 
 With the checks off (``validate=False``, the default), fields are stored
 as given; this can be useful for creating malformed messages for
-testing.  The ``validate`` attribute can also be changed after the
-message is created.  Fields added directly to the ``pairs`` list are
-never checked.
+testing.  The checks can also be turned on or off after the message is
+created, with ``set_validate()``; fields already added aren't checked
+again.
 
 When a message is encoded, ``encode()`` writes each tag in its normal
 form: a tag stored as ``"035"`` with checks turned off is written as
