@@ -1263,3 +1263,69 @@ def test_set_message_terminator_warning_points_at_caller():
     with pytest.warns(DeprecationWarning, match="set_message_terminator") as record:
         parser.set_message_terminator(tag=10)
     assert record[0].filename == __file__
+
+
+# A stop byte overrides the stop tag.
+
+_AFTER_CHECKSUM = b"8=FIX.4.2\x0135=D\x0110=000\x0158=after checksum\x01\n" + b"8=FIX.4.2\x0135=0\x0158=second\x01\n"
+
+
+def _all_messages(parser):
+    """Return every message the parser can return, as lists of fields."""
+    found = []
+    while (m := parser.get_message()) is not None:
+        found.append(list(m))
+    return found
+
+
+def test_stop_byte_overrides_stop_tag():
+    """With a stop byte, a message doesn't end at the CheckSum field."""
+    p = FixParser(stop_byte=b"\n")
+    p.append_buffer(_AFTER_CHECKSUM)
+    assert _all_messages(p) == [
+        [(8, b"FIX.4.2"), (35, b"D"), (10, b"000"), (58, b"after checksum")],
+        [(8, b"FIX.4.2"), (35, b"0"), (58, b"second")],
+    ]
+    assert p.get_buffer() == b""
+
+
+def test_stop_byte_overrides_explicit_stop_tag():
+    """A stop byte also overrides a stop tag given explicitly."""
+    p = FixParser(stop_byte=b"\n", stop_tag=58)
+    p.append_buffer(b"8=FIX.4.2\x0135=D\x0158=x\x0111=y\x01\n")
+    assert _all_messages(p) == [[(8, b"FIX.4.2"), (35, b"D"), (58, b"x"), (11, b"y")]]
+
+
+def test_set_stop_byte_overrides_stop_tag():
+    """set_stop_byte() overrides the stop tag, like the constructor."""
+    p = FixParser()
+    p.set_stop_byte(b"\n")
+    p.append_buffer(_AFTER_CHECKSUM)
+    assert len(_all_messages(p)) == 2
+
+
+def test_stop_byte_none_restores_stop_tag():
+    """Clearing the stop byte makes the stop tag (as set before) take effect again."""
+    p = FixParser(stop_tag=58)
+    p.set_stop_byte(b"\n")
+    p.set_stop_byte(None)
+    assert p.stop_tag == 58
+    p.append_buffer(b"8=FIX.4.2\x0135=D\x0158=x\x0111=y\x01")
+    assert _all_messages(p) == [[(8, b"FIX.4.2"), (35, b"D"), (58, b"x")]]
+
+
+def test_stop_byte_waits_for_stop_byte():
+    """With a stop byte, a complete-looking message isn't returned until the stop byte arrives."""
+    p = FixParser(stop_byte=b"\n")
+    p.append_buffer(b"8=FIX.4.2\x0135=D\x0110=000\x01")
+    assert p.get_message() is None
+    p.append_buffer(b"58=late\x01\n")
+    assert list(p.get_message()) == [(8, b"FIX.4.2"), (35, b"D"), (10, b"000"), (58, b"late")]
+
+
+def test_checksum_not_last_stop_byte_only():
+    """With a stop byte (and the default stop tag), a field after the CheckSum fails the check."""
+    p = FixParser(validate_checksum=True, stop_byte=b"\n")
+    p.append_buffer(_encoded() + b"58=late\x01\n")
+    with pytest.raises(errors.BadChecksumValueError):
+        p.get_message()

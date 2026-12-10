@@ -73,9 +73,11 @@ class FixParser:
         :param strip_fields_before_begin_string: If set, tag:value pairs
         parsed before the BeginString (8) field are ignored.
         :param stop_tag: Tag number for final field in a message.  This
-        setting is overridden by stop_byte.
+        setting is ignored while a stop_byte is set.
         :param stop_byte: Byte that indicates end of message.  Typically
-        CR or LF.  Setting this value overrides stop_tag.
+        CR or LF.  While this is set, stop_tag is ignored: a message
+        ends only at the stop byte, so fields after a CheckSum (10) are
+        kept as part of the message.
         :param max_message_size: Maximum size of a single message, in
         bytes (default 1 MiB).  A larger message, or a raw data length
         field announcing more data than this, raises
@@ -155,7 +157,8 @@ class FixParser:
 
         The default value here is CheckSum (10): the parser recognizes
         a 10=xxx field as the end of a message.  Note that this value
-        is overridden if a stop_byte is set.
+        is ignored while a stop_byte is set (it takes effect again if
+        the stop_byte is set to None).
         """
         self.stop_tag = value
 
@@ -167,9 +170,11 @@ class FixParser:
         If the parser encounters this byte, anywhere in a message, it is
         interpreted as the end of that message.  This is often used when
         multiple messages are recorded in a file, separated by eg. LF.
-        Note that this will override the stop_tag value.
+        While a stop_byte is set, the stop_tag is ignored: a message ends
+        only at the stop byte.
 
-        Setting the stop_byte to None will disable it.
+        Setting the stop_byte to None will disable it, and messages will
+        again end at the stop_tag.
         """
         self.stop_byte = ord(value) if value is not None else None
 
@@ -409,6 +414,8 @@ class FixParser:
         buf = self._buf
         size = len(buf)
         stop_byte = self.stop_byte
+        # A stop byte, if set, overrides the stop tag.
+        stop_tag = self.stop_tag if stop_byte is None else None
         eom: bool = False
 
         while self._pos < size:
@@ -491,7 +498,7 @@ class FixParser:
                 break
 
             # Check for end of message tag.
-            if tag == self.stop_tag:
+            if tag == stop_tag:
                 break
 
             # If this was a raw data length tag, save the length value.
@@ -511,7 +518,7 @@ class FixParser:
 
         # Check the size of the message so far.  If the message is
         # incomplete, the rest of the buffer is part of it.
-        complete = eom or (len(self._pairs) > 0 and self._pairs[-1][0] == self.stop_tag)
+        complete = eom or (len(self._pairs) > 0 and self._pairs[-1][0] == stop_tag)
         if self.max_message_size is not None:
             msg_size = self._message_size if complete else self._message_size + size - self._pos
             if msg_size > self.max_message_size:
@@ -539,9 +546,9 @@ class FixParser:
             raise errors.FieldOrderError()
 
         # If we don't have an explicit end-of-message byte, check
-        # the last pair has the configured stop_tag, otherwise
-        # return None and wait for more data.
-        if not eom and self._pairs[-1][0] != self.stop_tag:
+        # the last pair has the configured stop_tag (unless a stop byte
+        # is set), otherwise return None and wait for more data.
+        if not eom and self._pairs[-1][0] != stop_tag:
             return None
 
         # Extract message.

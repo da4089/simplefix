@@ -94,6 +94,7 @@ v1.0.18
   `TagNotNumberError`, and lengths like `+5` raise
   `RawLengthNotNumberError`.  A tag of `0` raises
   `IllegalTagNumberError`.
+* Fixed the implementation of stop bytes to match the documentation.
 * Fixed `append_data()`, which wrote the wrong length for data that
   isn't a plain byte string: the length is now the number of bytes
   sent, so non-ASCII text (encoded as UTF-8) and multi-byte
