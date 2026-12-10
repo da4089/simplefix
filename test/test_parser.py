@@ -836,7 +836,6 @@ def test_max_message_size_reset():
     with pytest.raises(errors.MessageTooLargeError):
         p.get_message()
     p.reset()
-    assert p.message_size == 0
     p.append_buffer(_message())
     assert p.get_message().get(58) == b"hello"
 
@@ -966,11 +965,10 @@ def test_checksum_badly_formatted(value):
 
 def test_checksum_not_zero_padded():
     """A numerically correct CheckSum without its leading zeros is rejected."""
-    m = FixMessage()
-    for tag, value in ((8, "FIX.4.2"), (35, "D"), (58, "x")):
-        m.append_pair(tag, value)
     for text in ("x", "xx", "xxx", "xxxx", "a", "b", "c", "d", "e"):
-        m.pairs[-1] = (b"58", text.encode())
+        m = FixMessage()
+        for tag, value in ((8, "FIX.4.2"), (35, "D"), (58, text)):
+            m.append_pair(tag, value)
         buf = m.encode()
         if buf[-4:-1].startswith(b"0"):
             break
@@ -1095,3 +1093,165 @@ def test_reset_clears_pair_sizes():
     p.reset()
     p.append_buffer(_encoded())
     assert p.get_message().get(58) == b"hello"
+
+
+# Buffering: messages split across appends, many messages in one buffer.
+
+
+def _parse_pieces(pieces, parser=None):
+    """Append each piece in turn, collecting the messages returned."""
+    parser = parser or _checking_parser()
+    found = []
+    for piece in pieces:
+        parser.append_buffer(piece)
+        while (m := parser.get_message()) is not None:
+            found.append(list(m))
+    return found, parser
+
+
+SPLIT_MESSAGES = [
+    _encoded(),
+    _encoded(raw=b"x\x0158=not a field\x0110=000\x01y"),
+    _encoded() + _encoded(text="second", raw=b"\x01") + _encoded(text="third"),
+    b"58=junk\x01" + _encoded(),
+]
+
+
+@pytest.mark.parametrize("buf", SPLIT_MESSAGES)
+def test_split_at_every_point(buf):
+    """A buffer split in two anywhere gives the same messages as whole."""
+    whole, _ = _parse_pieces([buf])
+    assert whole
+    for i in range(len(buf) + 1):
+        found, parser = _parse_pieces([buf[:i], buf[i:]])
+        assert found == whole, i
+        assert parser.get_buffer() == b""
+
+
+@pytest.mark.parametrize("buf", SPLIT_MESSAGES)
+def test_one_byte_at_a_time(buf):
+    """A buffer appended one byte at a time gives the same messages."""
+    whole, _ = _parse_pieces([buf])
+    found, parser = _parse_pieces([buf[i : i + 1] for i in range(len(buf))])
+    assert found == whole
+    assert parser.get_buffer() == b""
+
+
+def test_split_with_stop_byte():
+    """Messages ended by a stop byte can be split anywhere."""
+    buf = b"8=FIX.4.2\x0135=D\x0158=a\x01\n8=FIX.4.2\x0135=0\x0158=b\n"
+    whole, _ = _parse_pieces([buf], FixParser(stop_byte=b"\n"))
+    assert [dict(pairs)[58] for pairs in whole] == [b"a", b"b"]
+    for i in range(len(buf) + 1):
+        found, _ = _parse_pieces([buf[:i], buf[i:]], FixParser(stop_byte=b"\n"))
+        assert found == whole, i
+
+
+def test_many_messages_in_one_buffer():
+    """Every message in a large buffer is returned, with the checks on."""
+    buf = b"".join(_encoded(text=f"msg{i}") for i in range(2000))
+    found, parser = _parse_pieces([buf])
+    assert [dict(pairs)[58] for pairs in found] == [f"msg{i}".encode() for i in range(2000)]
+    assert parser.get_buffer() == b""
+
+
+def test_many_messages_in_small_appends():
+    """Messages arriving in small, unaligned appends are all returned."""
+    buf = b"".join(_encoded(text=f"msg{i}", raw=b"\x01" * (i % 5 + 1)) for i in range(300))
+    found, parser = _parse_pieces([buf[i : i + 7] for i in range(0, len(buf), 7)])
+    assert len(found) == 300
+    assert parser.get_buffer() == b""
+
+
+def test_get_buffer_returns_unparsed_bytes():
+    """get_buffer() returns only the bytes not yet parsed, as bytes."""
+    parser = FixParser()
+    parser.append_buffer(_encoded() + b"8=FIX.4.2\x0135=")
+    assert parser.get_message() is not None
+    assert parser.get_message() is None
+    buf = parser.get_buffer()
+    assert type(buf) is bytes
+    assert buf == b"35="
+
+
+def _raw_value(parser, raw=b"a\x0158=b"):
+    """Parse a message with raw data in 95/96, returning 96's value."""
+    parser.append_buffer(_encoded(raw=raw))
+    return parser.get_message().get(96)
+
+
+def test_remove_raw_unknown_tags():
+    """remove_raw() raises ValueError for unlisted tags, changing nothing."""
+    parser = FixParser()
+    with pytest.raises(ValueError):
+        parser.remove_raw(5001, 96)
+    with pytest.raises(ValueError):
+        parser.remove_raw(95, 5002)
+    # 95/96 are still raw data, so 96's value can contain SOH.
+    assert _raw_value(parser) == b"a\x0158=b"
+
+
+def test_remove_raw_then_add_raw():
+    """remove_raw() and add_raw() change how a field is parsed."""
+    parser = FixParser()
+    parser.remove_raw(95, 96)
+    # 96 is now an ordinary field, which ends at the first SOH.
+    assert _raw_value(parser) == b"a"
+    parser.reset()
+    parser.add_raw(95, 96)
+    assert _raw_value(parser) == b"a\x0158=b"
+
+
+def test_stop_byte_inside_tag():
+    """A stop byte in the middle of a tag raises IncompleteTagError."""
+    parser = FixParser(stop_byte=b"\n")
+    parser.append_buffer(b"8=FIX.4.2\x0135=D\x015\n8=x\x01")
+    with pytest.raises(errors.IncompleteTagError):
+        parser.get_message()
+
+
+def test_raw_data_without_separator():
+    """Raw data not followed by SOH raises RawDataNotFollowedByFieldSeparator."""
+    parser = FixParser()
+    parser.append_buffer(b"8=FIX.4.2\x0135=D\x0195=3\x0196=abcd\x0110=000\x01")
+    with pytest.raises(errors.RawDataNotFollowedByFieldSeparator):
+        parser.get_message()
+
+
+def test_missing_begin_string():
+    """Without junk stripping, a message must start with BeginString."""
+    parser = FixParser(strip_fields_before_begin_string=False)
+    parser.append_buffer(b"35=D\x0158=x\x0110=000\x01")
+    with pytest.raises(errors.FieldOrderError):
+        parser.get_message()
+
+
+@pytest.mark.parametrize(
+    "convert",
+    [
+        bytes,
+        bytearray,
+        memoryview,
+        lambda b: memoryview(b"".join(bytes([c, 0]) for c in b))[::2],
+        lambda b: b.decode("ascii"),
+    ],
+    ids=["bytes", "bytearray", "memoryview", "strided-memoryview", "str"],
+)
+def test_append_buffer_types(convert):
+    """Each type of buffer appends the same bytes."""
+    buf = _encoded(raw=b"a\x01b")
+    found, parser = _parse_pieces([convert(buf[:30]), convert(buf[30:])])
+    assert found == _parse_pieces([buf])[0]
+    assert parser.get_buffer() == b""
+
+
+def test_append_buffer_copies():
+    """Reusing the caller's buffer after an append doesn't change the parser's data."""
+    buf = _encoded()
+    receive = bytearray(len(buf))
+    parser = FixParser()
+    receive[:30] = buf[:30]
+    parser.append_buffer(memoryview(receive)[:30])
+    receive[:] = b"x" * len(receive)
+    parser.append_buffer(buf[30:])
+    assert parser.get_message().get(58) == b"hello"

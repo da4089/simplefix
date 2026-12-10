@@ -34,6 +34,7 @@
 # added in the correct location, and with correct values.  You can
 # supply these tags in the wrong order for testing error handling.
 
+import collections
 import datetime
 import numbers
 import warnings
@@ -41,11 +42,14 @@ import warnings
 from . import errors
 from .constants import SOH_STR
 
+# Fields that encode() writes itself, in the header and trailer.
+_ENCODE_SKIP_TAGS = frozenset((b"8", b"9", b"35", b"10"))
+
 _UTC = datetime.timezone.utc
 
 
-def fix_val(value):
-    """Make a FIX value from a string, bytes-like object, or number."""
+def _fix_val(value):
+    """(Internal) Make a FIX value from a string, bytes-like object, or number."""
     if isinstance(value, bytes):
         return value
 
@@ -58,8 +62,8 @@ def fix_val(value):
     return str(value).encode("ASCII")
 
 
-def fix_tag(value):
-    """Make a FIX tag value from string, bytes, or integer."""
+def _fix_tag(value):
+    """(Internal) Make a FIX tag value from string, bytes, or integer."""
     if hasattr(value, "__int__"):
         return str(int(value)).encode("ASCII")
 
@@ -206,18 +210,89 @@ class FixMessage:
         NOTE: message validation will be enabled by default in the
         next major release.
 
-        Fields added directly to the 'pairs' list are not checked.
-
+        Validation can be turned on or off later with set_validate().
         """
-        self.validate = validate
-        self.begin_string = None
-        self.message_type = None
-        self.pairs = []
-        self.header_index = 0
+        self._validate = validate
+        self._begin_string = None
+        self._message_type = None
+        self._pairs = []
+        self._header_index = 0
+
+    def set_validate(self, value: bool = True):
+        """Turn checking of fields added to this message on or off.
+
+        :param value: If True, check each field as it is added (see
+        the constructor's 'validate' parameter).  Fields already added
+        aren't checked.
+        """
+        self._validate = value
+
+    def get_begin_string(self):
+        """Return the value of the BeginString (8) field, or None.
+
+        This is the value of the last BeginString field appended, as
+        bytes, or None if there isn't one.
+        """
+        return self._begin_string
+
+    def get_message_type(self):
+        """Return the value of the MsgType (35) field, or None.
+
+        This is the value of the last MsgType field appended, as bytes,
+        or None if there isn't one.
+        """
+        return self._message_type
+
+    @staticmethod
+    def _deprecated_attribute(name, instead):
+        """(Internal) Warn that an attribute is deprecated."""
+        warnings.warn(
+            f"simplefix.FixMessage.{name} is deprecated, and will be removed in "
+            f"the next major release.  Use {instead} instead.",
+            DeprecationWarning,
+            stacklevel=3,
+        )
+
+    @property
+    def pairs(self):
+        """(Deprecated) The message's (tag, value) pairs, as a list.
+
+        Use iteration ('for tag, value in message'), indexing
+        (message[n]), count(), get(), or encode(raw=True) instead.
+        """
+        self._deprecated_attribute("pairs", "iteration over the message, or get()")
+        return self._pairs
+
+    @pairs.setter
+    def pairs(self, value):
+        self._deprecated_attribute("pairs", "append_pair() and remove()")
+        self._pairs = value
+
+    @property
+    def begin_string(self):
+        """(Deprecated) The BeginString (8) value: use get_begin_string()."""
+        self._deprecated_attribute("begin_string", "get_begin_string()")
+        return self._begin_string
+
+    @begin_string.setter
+    def begin_string(self, value):
+        self._deprecated_attribute("begin_string", "append_pair(8, ...)")
+        self._begin_string = value
+
+    @property
+    def message_type(self):
+        """(Deprecated) The MsgType (35) value: use get_message_type()."""
+        self._deprecated_attribute("message_type", "get_message_type()")
+        return self._message_type
+
+    @message_type.setter
+    def message_type(self, value):
+        self._deprecated_attribute("message_type", "append_pair(35, ...)")
+        self._message_type = value
 
     def count(self):
         """Return the number of pairs in this message."""
-        return len(self.pairs)
+        return len(self._pairs)
 
     def append_pair(self, tag, value, header=False):
         """Append a tag=value pair to this message.
@@ -257,11 +332,11 @@ class FixMessage:
         Returns the tag as bytes, the tag as an integer, and the value
         as bytes.
         """
-        if not self.validate:
-            return fix_tag(tag), int(tag), fix_val(value)
+        if not self._validate:
+            return _fix_tag(tag), int(tag), _fix_val(value)
 
         tag_bytes, tag_int = _checked_tag(tag)
-        value_bytes = fix_val(value)
+        value_bytes = _fix_val(value)
         if len(value_bytes) == 0:
             raise errors.IllegalValueError(f"Value for tag {tag_int} is empty")
         if not allow_soh and SOH_STR in value_bytes:
@@ -271,16 +346,16 @@ class FixMessage:
     def _store(self, tag_bytes, tag_int, value_bytes, header):
         """(Internal) Store a converted tag and value."""
         if tag_int == 8:
-            self.begin_string = value_bytes
+            self._begin_string = value_bytes
 
         if tag_int == 35:
-            self.message_type = value_bytes
+            self._message_type = value_bytes
 
         if header:
-            self.pairs.insert(self.header_index, (tag_bytes, value_bytes))
-            self.header_index += 1
+            self._pairs.insert(self._header_index, (tag_bytes, value_bytes))
+            self._header_index += 1
         else:
-            self.pairs.append((tag_bytes, value_bytes))
+            self._pairs.append((tag_bytes, value_bytes))
 
     def append_time(self, tag, timestamp=None, precision=3, utc=True, header=False):
         """Append a time field to this message.
@@ -584,7 +659,7 @@ class FixMessage:
             raise ValueError("Field missing '=' separator.")
 
         # With validation, append_pair() checks the tag as written.
-        if self.validate:
+        if self._validate:
             self.append_pair(bits[0], bits[1], header=header)
             return
 
@@ -640,7 +715,7 @@ class FixMessage:
         if len_tag is None or val_tag is None:
             raise TypeError("append_data() requires both a length tag and a data tag, not None")
 
-        data = fix_val(data)
+        data = _fix_val(data)
 
         length = self._prepare(len_tag, len(data), False)
         value = self._prepare(val_tag, data, True)
@@ -657,10 +732,10 @@ class FixMessage:
         Defaults to returning the first matching value of 'tag', but if
         the 'nth' parameter is overridden, can get repeated fields.
         """
-        tag = fix_tag(tag)
+        tag = _fix_tag(tag)
         nth = int(nth)
 
-        for t, v in self.pairs:
+        for t, v in self._pairs:
             if t == tag:
                 nth -= 1
                 if nth == 0:
@@ -675,15 +750,15 @@ class FixMessage:
         :param nth: Index of tag if repeating, first is 1.
         :returns: Value of the field if removed, None otherwise.
         """
-        tag = fix_tag(tag)
+        tag = _fix_tag(tag)
         nth = int(nth)
 
-        for i in range(len(self.pairs)):
-            t, v = self.pairs[i]
+        for i in range(len(self._pairs)):
+            t, v = self._pairs[i]
             if t == tag:
                 nth -= 1
                 if nth == 0:
-                    self.pairs.pop(i)
+                    self._pairs.pop(i)
                     return v
 
         return None
@@ -705,49 +780,35 @@ class FixMessage:
 
         This function does no further validation of the message content.
         """
-        buf = b""
         if raw:
-            # Walk pairs, creating string.
-            for tag, value in self.pairs:
-                buf += tag + b"=" + value + SOH_STR
+            return b"".join([tag + b"=" + value + SOH_STR for tag, value in self._pairs])
 
-            return buf
-
-        # Cooked.
-        for tag, value in self.pairs:
-            try:
-                tag_int = int(tag)
-            except (TypeError, ValueError) as e:
-                raise errors.TagNotNumberError(f"Tag is not a number: {tag!r}") from e
-            if tag_int in (8, 9, 35, 10):
+        # Cooked: the body is the message type, then the other fields.
+        parts = [b"35=", self._message_type, SOH_STR]
+        for tag, value in self._pairs:
+            if tag.__class__ is not bytes or not tag.isdigit() or tag[0] == 0x30:
+                # Not already in its normal form (digits, with no
+                # leading zero), so normalise it.
+                try:
+                    tag = b"%d" % int(tag)
+                except (TypeError, ValueError) as e:
+                    raise errors.TagNotNumberError(f"Tag is not a number: {tag!r}") from e
+            if tag in _ENCODE_SKIP_TAGS:
                 continue
-            buf += str(tag_int).encode("ASCII") + b"=" + value + SOH_STR
+            parts.append(tag + b"=" + value + SOH_STR)
 
-        # Prepend the message type.
-        if self.message_type is None:
+        if self._message_type is None:
             raise ValueError("No message type set")
-
-        buf = b"35=" + self.message_type + SOH_STR + buf
-
-        # Calculate body length.
-        #
-        # From first byte after body length field, to the delimiter
-        # before the checksum (which shouldn't be there yet).
-        body_length = len(buf)
-
-        # Prepend begin-string and body-length.
-        if not self.begin_string:
+        if not self._begin_string:
             raise ValueError("No begin string set")
+        body = b"".join(parts)
 
-        buf = b"8=" + self.begin_string + SOH_STR + b"9=" + fix_val(f"{body_length}") + SOH_STR + buf
-
-        # Calculate and append the checksum.
-        checksum = 0
-        for c in buf:
-            checksum += c
-        buf += b"10=" + fix_val(f"{checksum % 256:03}") + SOH_STR
-
-        return buf
+        # BodyLength is the length of the body: from the byte after the
+        # BodyLength field's SOH, up to (and including) the SOH before
+        # the CheckSum.  CheckSum is the sum of all the bytes before it.
+        header = b"8=" + self._begin_string + SOH_STR + b"9=%d" % len(body) + SOH_STR
+        checksum = (sum(header) + sum(body)) % 256
+        return b"".join((header, body, b"10=%03d" % checksum, SOH_STR))
 
     def __str__(self):
         """Return string form of message contents."""
@@ -767,7 +828,7 @@ class FixMessage:
         (such as binary raw data) are shown as escapes like `\\xff`."""
 
         return separator.join(
-            f"{tag.decode('ascii')}={value.decode('utf-8', 'backslashreplace')}" for tag, value in self.pairs
+            f"{tag.decode('ascii')}={value.decode('utf-8', 'backslashreplace')}" for tag, value in self._pairs
         )
 
     def __eq__(self, other):
@@ -778,19 +839,24 @@ class FixMessage:
         Compares the tag=value pairs, message_type and FIX version
         of this message against the `other`.
         """
-        if not hasattr(other, "pairs"):
+        if not isinstance(other, FixMessage):
             return False
 
         # Check pairs list lengths.
-        if len(self.pairs) != len(other.pairs):
+        if len(self._pairs) != len(other._pairs):
             return False
 
-        # Clone our pairs list.
-        tmp = []
-        for pair in self.pairs:
-            tmp.append((pair[0], pair[1]))
+        # Compare the fields in any order, counting duplicates.
+        try:
+            return collections.Counter(self._pairs) == collections.Counter(other._pairs)
+        except TypeError:
+            # A field that can't be hashed (only possible if the
+            # deprecated 'pairs' list was changed directly): compare one
+            # field at a time.
+            pass
 
-        for pair in other.pairs:
+        tmp = [(pair[0], pair[1]) for pair in self._pairs]
+        for pair in other._pairs:
             try:
                 tmp.remove(pair)
             except ValueError:
@@ -819,10 +885,10 @@ class FixMessage:
         Supports both 'for tag, value in message' usage, and
         'message[n]' access.
         """
-        if item_index >= len(self.pairs):
+        if item_index >= len(self._pairs):
             raise IndexError
 
-        tag, value = self.pairs[item_index]
+        tag, value = self._pairs[item_index]
         return int(tag), value
 
     def __contains__(self, item):
@@ -830,8 +896,8 @@ class FixMessage:
 
         :param item: Tag value to check.
         """
-        needle = fix_tag(item)
-        for tag, _ in self.pairs:
+        needle = _fix_tag(item)
+        for tag, _ in self._pairs:
             if tag == needle:
                 return True
 

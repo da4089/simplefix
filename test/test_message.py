@@ -28,8 +28,8 @@ import enum
 
 import pytest
 
-from simplefix import FixMessage
-from simplefix.message import fix_tag, fix_val
+from simplefix import FixMessage, FixParser
+from simplefix.message import _fix_tag, _fix_val
 
 
 def test_string_with_equals():
@@ -775,32 +775,32 @@ def test_ne():
 
 def test_tag_bytes():
     """Test bytes tag value returns bytes."""
-    assert b"123" == fix_tag(b"123")
-    assert type(fix_tag(b"123")) is bytes
+    assert b"123" == _fix_tag(b"123")
+    assert type(_fix_tag(b"123")) is bytes
 
 
 def test_tag_str():
     """Test string tag value returns bytes."""
-    assert b"123" == fix_tag("123")
-    assert type(fix_tag("123")) is bytes
+    assert b"123" == _fix_tag("123")
+    assert type(_fix_tag("123")) is bytes
 
 
 def test_tag_int():
     """Test integer tag value returns bytes."""
-    assert b"123" == fix_tag(123)
-    assert type(fix_tag(123)) is bytes
+    assert b"123" == _fix_tag(123)
+    assert type(_fix_tag(123)) is bytes
 
 
 def test_val_bytes():
     """Test bytes value returns bytes."""
-    assert b"123" == fix_val(b"123")
-    assert type(fix_val(b"123")) is bytes
+    assert b"123" == _fix_val(b"123")
+    assert type(_fix_val(b"123")) is bytes
 
 
 def test_val_str():
     """Test string value returns bytes."""
-    assert b"123" == fix_val("123")
-    assert type(fix_val("123")) is bytes
+    assert b"123" == _fix_val("123")
+    assert type(_fix_val("123")) is bytes
 
 
 def test_int_value_zero():
@@ -867,8 +867,8 @@ def test_intenum_value():
 @pytest.mark.parametrize("value", [bytearray(b"a\x00b\xff"), memoryview(b"a\x00b\xff")])
 def test_val_bytes_like(value):
     """bytearray and memoryview values are used as bytes, not as their repr."""
-    assert fix_val(value) == b"a\x00b\xff"
-    assert type(fix_val(value)) is bytes
+    assert _fix_val(value) == b"a\x00b\xff"
+    assert type(_fix_val(value)) is bytes
 
     m = FixMessage()
     m.append_pair(58, value)
@@ -888,3 +888,115 @@ def test_to_string_invalid_utf8():
     msg.append_data(95, 96, b"\xff\x00raw\x01")
     msg.append_pair(58, "ok")
     assert msg.to_string() == "95=6|96=\\xff\x00raw\x01|58=ok"
+
+
+def _fields(*pairs):
+    """Make a message from (tag, value) pairs."""
+    msg = FixMessage()
+    for tag, value in pairs:
+        msg.append_pair(tag, value)
+    return msg
+
+
+def test_compare_any_order():
+    """Messages with the same fields in a different order are equal."""
+    a = _fields((8, "FIX.4.2"), (35, "D"), (11, "a"), (58, "b"))
+    b = _fields((58, "b"), (11, "a"), (35, "D"), (8, "FIX.4.2"))
+    assert a == b
+
+
+def test_compare_counts_duplicates():
+    """Repeated fields must be repeated the same number of times."""
+    a = _fields((35, "D"), (58, "x"), (58, "x"), (58, "y"))
+    b = _fields((35, "D"), (58, "x"), (58, "y"), (58, "y"))
+    assert a != b
+    assert a == _fields((58, "y"), (58, "x"), (35, "D"), (58, "x"))
+
+
+def test_compare_unhashable_pairs():
+    """Fields changed directly to unhashable values still compare."""
+    a = _fields((35, "D"), (58, "x"))
+    b = _fields((35, "D"))
+    b._pairs.append((b"58", bytearray(b"x")))
+    assert a == b
+    b._pairs[-1] = (b"58", bytearray(b"y"))
+    assert a != b
+
+
+def test_encode_round_trip_checks():
+    """Encoded messages pass the parser's BodyLength and CheckSum checks."""
+    msg = _fields((8, "FIX.4.4"), (35, "D"), (49, "SENDER"), (58, "été"))
+    msg.append_data(95, 96, b"\x01\xff=raw")
+    msg.append_pair(52, "20261210-10:00:00.000", header=True)
+    buf = msg.encode()
+    parser = FixParser(validate_checksum=True, validate_body_length=True)
+    parser.append_buffer(buf)
+    parsed = parser.get_message()
+    assert parsed.encode() == buf
+
+
+def test_encode_field_order():
+    """encode() writes 8, 9 and 35 first and 10 last, whatever their stored order."""
+    msg = _fields((58, "x"), (10, "999"), (35, "D"), (9, "1"), (8, "FIX.4.2"))
+    assert msg.encode() == b"8=FIX.4.2\x019=10\x0135=D\x0158=x\x0110=004\x01"
+
+
+def test_encode_tags_not_bytes():
+    """Integer and str tags put into 'pairs' directly are written normally."""
+    msg = _fields((8, "FIX.4.2"), (35, "D"))
+    msg._pairs.append((58, b"x"))
+    msg._pairs.append(("049", b"y"))
+    assert msg.encode() == _fields((8, "FIX.4.2"), (35, "D"), (58, "x"), (49, "y")).encode()
+
+
+def test_get_begin_string_and_message_type():
+    """The getters return the last BeginString and MsgType appended, or None."""
+    msg = FixMessage()
+    assert msg.get_begin_string() is None
+    assert msg.get_message_type() is None
+    msg.append_pair(8, "FIX.4.2")
+    msg.append_pair(35, "D")
+    assert msg.get_begin_string() == b"FIX.4.2"
+    assert msg.get_message_type() == b"D"
+    msg.append_pair(35, "8")
+    assert msg.get_message_type() == b"8"
+
+
+@pytest.mark.parametrize("name", ["pairs", "begin_string", "message_type"])
+def test_deprecated_attribute_get(name):
+    """Reading a deprecated attribute warns, pointing at the caller."""
+    msg = _fields((8, "FIX.4.2"), (35, "D"))
+    with pytest.warns(DeprecationWarning, match=name) as record:
+        value = getattr(msg, name)
+    assert record[0].filename == __file__
+    expected = {
+        "pairs": [(b"8", b"FIX.4.2"), (b"35", b"D")],
+        "begin_string": b"FIX.4.2",
+        "message_type": b"D",
+    }
+    assert value == expected[name]
+
+
+def test_deprecated_pairs_is_live():
+    """The deprecated 'pairs' list is the message's own list."""
+    msg = _fields((35, "D"))
+    with pytest.warns(DeprecationWarning):
+        msg.pairs.append((b"58", b"x"))
+    assert msg.get(58) == b"x"
+
+
+@pytest.mark.parametrize(
+    "name, value, check",
+    [
+        ("pairs", [(b"58", b"x")], lambda m: list(m) == [(58, b"x")]),
+        ("begin_string", b"FIX.4.4", lambda m: m.get_begin_string() == b"FIX.4.4"),
+        ("message_type", b"A", lambda m: m.get_message_type() == b"A"),
+    ],
+)
+def test_deprecated_attribute_set(name, value, check):
+    """Setting a deprecated attribute warns, and still sets it."""
+    msg = FixMessage()
+    with pytest.warns(DeprecationWarning, match=name) as record:
+        setattr(msg, name, value)
+    assert record[0].filename == __file__
+    assert check(msg)

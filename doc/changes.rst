@@ -60,7 +60,8 @@ v1.0.18
   value is parsed using its length field (41101).
 * `FixMessage` now accepts a parameter, which when set, checks each
   field as it is added.  Create the message with
-  `FixMessage(validate=True)` to turn the checks on.
+  `FixMessage(validate=True)` to turn the checks on, or use
+  `set_validate()` to turn them on or off later.
 
   * Tags must be positive integers, or strings of ASCII digits without
     leading zeros.  Other tags raise `TagNotNumberError`, or the new
@@ -106,16 +107,34 @@ v1.0.18
 * The parser can check each message's BodyLength (9) and CheckSum (10)
   values, with the new `validate_body_length` and `validate_checksum`
   options (or `set_validate_body_length()` and
-  `set_validate_checksum()`).  Both are off by default.  A failed check
-  raises `BadMessageLengthError` or `BadChecksumValueError`, with the
-  calculated and received values and the parsed message as attributes;
-  the message is removed from the buffer, so parsing can continue with
-  the next one.
-* Added the 12 data fields from later FIX Latest extension packs to the
-  parser's raw data table, so their values can contain SOH: 2716, 2719,
-  2722, 2798, 2801, 2808, 2814, 2972, 3109, 42452, 42653 and 42948
-  (each with its length field, as listed in the FIX Latest Orchestra
-  repository).
+  `set_validate_checksum()`).  Both are off by default.
+* Updated the raw data tag lists with the changes from FIX.latest.
+* The parser is faster, and no longer slows down as its buffer grows:
+  parsing a buffer of many messages, or a large message appended in
+  small pieces, now takes time in proportion to its size.
+* **Behaviour change:** the attributes of `FixMessage` objects are now
+  private.  `pairs`, `begin_string` and `message_type` still work for
+  now, but are deprecated (they raise `DeprecationWarning`), and will be
+  removed in the next major release:
+
+  * Instead of `pairs`, iterate over the message (`for tag, value in
+    message`), or use indexing, `count()`, `get()`, `remove()`, or
+    `encode(raw=True)`.
+  * Instead of `begin_string` and `message_type`, use the new
+    `get_begin_string()` and `get_message_type()` methods.
+
+  `header_index` is private, without a deprecated alias.  The helper
+  functions `fix_val()` and `fix_tag()` in `simplefix.message` are now
+  private (`_fix_val()` and `_fix_tag()`).
+* `encode()` is about twice as fast, and comparing messages (`==`)
+  now takes time in proportion to the number of fields, rather than
+  its square.
+* **Behaviour change:** the internal state attributes of `FixParser`
+  objects are now explicitly private.  Those that are intended for
+  public use have accessor functions.
+* `remove_raw()` still raises `ValueError` for a tag that isn't
+  listed, but now changes nothing if either tag isn't listed.
+  Previously, it could remove the length tag and then raise.
 
 v1.0.17 (2023-09-12)
 --------------------
