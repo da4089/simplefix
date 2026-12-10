@@ -118,6 +118,24 @@ reformatting, CI's lint job will fail on that pull request: run
 reformatting separately, and add its hash to `.git-blame-ignore-revs`.
 
 
+Benchmarks
+==========
+
+`tools/benchmark.py` times the parser, `encode()`, and message
+comparison.  Run it with:
+
+.. code-block:: bash
+
+   uv run python tools/benchmark.py
+
+It times whichever simplefix is installed in `.venv` (normally the
+checkout itself), so to compare two versions, run it in a checkout of
+each.  The bulk parsing cases use buffers of 1000, 2000 and 4000
+messages: the time per message should stay about the same as the
+buffer grows.  It isn't run in CI, where timings are too noisy to
+check.
+
+
 Dependency Updates
 ==================
 
