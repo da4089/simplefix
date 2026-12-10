@@ -142,6 +142,10 @@ v1.0.18
 * `FixMessage`, `FixParser` and the `errors` module are now explicitly
   exported by the package, so type checkers accept them (for example,
   `simplefix.FixMessage`).
+* Added type annotations throughout, and a `py.typed` marker, so type
+  checkers (such as mypy and pyright) check code that uses simplefix.
+  Values returned by `get()`, `remove()`, `get_message_type()` and so on
+  are typed as `bytes | None`, and `encode()` as `bytes`.
 * **Behaviour change:** the internal state attributes of `FixParser`
   objects are now explicitly private.  Those that are intended for
   public use have accessor functions.

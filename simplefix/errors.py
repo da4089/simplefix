@@ -24,6 +24,11 @@
 
 """Exceptions."""
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .message import FixMessage
+
 
 class ParserConfigError(Exception):
     """Parser configuration is invalid."""
@@ -76,7 +81,13 @@ class _MessageCheckError(ParsingError):
     continue with the following message.
     """
 
-    def __init__(self, text, expected=None, received=None, message=None):
+    def __init__(
+        self,
+        text: str,
+        expected: int | None = None,
+        received: bytes | None = None,
+        message: "FixMessage | None" = None,
+    ) -> None:
         super().__init__(text)
         self.expected = expected
         self.received = received

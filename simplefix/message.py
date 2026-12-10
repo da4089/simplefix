@@ -37,9 +37,26 @@ import collections
 import datetime
 import numbers
 import warnings
+from collections.abc import Iterable, Iterator
+from typing import Any, SupportsInt, TypeGuard, cast
 
 from . import errors
 from .constants import SOH_STR
+
+# Types accepted for a tag: an integer (or anything with __int__), or
+# its digits as str or bytes.
+_Tag = SupportsInt | str | bytes
+
+# Types accepted for a value: text (encoded as UTF-8), bytes or another
+# bytes-like object, or a number (written in decimal).
+_Value = str | bytes | bytearray | memoryview | SupportsInt
+
+# Types accepted for a timestamp: a datetime, seconds since the Unix
+# epoch, or None for now.
+_Timestamp = datetime.datetime | float | None
+
+# Types accepted for a time component (hours, minutes, etc.).
+_Number = SupportsInt | str
 
 # Fields that encode() writes itself, in the header and trailer.
 _ENCODE_SKIP_TAGS = frozenset((b"8", b"9", b"35", b"10"))
@@ -47,7 +64,7 @@ _ENCODE_SKIP_TAGS = frozenset((b"8", b"9", b"35", b"10"))
 _UTC = datetime.timezone.utc
 
 
-def _fix_val(value):
+def _fix_val(value: object) -> bytes:
     """(Internal) Make a FIX value from a string, bytes-like object, or number."""
     if isinstance(value, bytes):
         return value
@@ -61,7 +78,7 @@ def _fix_val(value):
     return str(value).encode("ASCII")
 
 
-def _fix_tag(value):
+def _fix_tag(value: Any) -> bytes:
     """(Internal) Make a FIX tag value from string, bytes, or integer."""
     if hasattr(value, "__int__"):
         return str(int(value)).encode("ASCII")
@@ -75,7 +92,7 @@ def _fix_tag(value):
     return str(value).encode("ASCII")
 
 
-def _checked_tag(tag):
+def _checked_tag(tag: object) -> tuple[bytes, int]:
     """(Internal) Check a tag, returning its wire bytes and integer value.
 
     A tag must be a positive integer, or a str or bytes made only of
@@ -108,17 +125,17 @@ def _checked_tag(tag):
     return tag_bytes, int(tag_bytes)
 
 
-def _is_number(value):
+def _is_number(value: object) -> TypeGuard[float]:
     """(Internal) True for an int or float timestamp (but not a bool)."""
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
-def _bad_timestamp(value):
+def _bad_timestamp(value: object) -> TypeError:
     """(Internal) Make the TypeError for an unsupported timestamp type."""
     return TypeError(f"Timestamp must be None, a number, or a datetime.datetime, not {type(value).__name__}: {value!r}")
 
 
-def _utc_datetime(timestamp):
+def _utc_datetime(timestamp: object) -> datetime.datetime:
     """(Internal) Get a datetime in UTC, for UTCTimestamp-type fields.
 
     :param timestamp: None (now), seconds since the Unix epoch, or a
@@ -136,7 +153,7 @@ def _utc_datetime(timestamp):
     raise _bad_timestamp(timestamp)
 
 
-def _local_datetime(timestamp):
+def _local_datetime(timestamp: object) -> tuple[datetime.datetime, int]:
     """(Internal) Get a datetime and its UTC offset, for TZTimestamp-type fields.
 
     :param timestamp: None (now), seconds since the Unix epoch, or a
@@ -170,10 +187,11 @@ def _local_datetime(timestamp):
     else:
         raise _bad_timestamp(timestamp)
 
-    return t, _offset_minutes(t.utcoffset())
+    # t is aware, so it has a UTC offset.
+    return t, _offset_minutes(cast(datetime.timedelta, t.utcoffset()))
 
 
-def _offset_minutes(delta):
+def _offset_minutes(delta: datetime.timedelta) -> int:
     """(Internal) Convert a UTC offset timedelta to whole minutes east."""
     return int(delta.total_seconds() / 60)
 
@@ -194,7 +212,7 @@ class FixMessage:
 
     """
 
-    def __init__(self, validate=False):
+    def __init__(self, validate: bool = False) -> None:
         """Initialise a FIX message.
 
         :param validate: If True, check each field as it is added:
@@ -212,12 +230,12 @@ class FixMessage:
         Validation can be turned on or off later with set_validate().
         """
         self._validate = validate
-        self._begin_string = None
-        self._message_type = None
-        self._pairs = []
+        self._begin_string: bytes | None = None
+        self._message_type: bytes | None = None
+        self._pairs: list[tuple[bytes, bytes]] = []
         self._header_index = 0
 
-    def set_validate(self, value: bool = True):
+    def set_validate(self, value: bool = True) -> None:
         """Turn checking of fields added to this message on or off.
 
         :param value: If True, check each field as it is added (see
@@ -226,7 +244,7 @@ class FixMessage:
         """
         self._validate = value
 
-    def get_begin_string(self):
+    def get_begin_string(self) -> bytes | None:
         """Return the value of the BeginString (8) field, or None.
 
         This is the value of the last BeginString field appended, as
@@ -234,7 +252,7 @@ class FixMessage:
         """
         return self._begin_string
 
-    def get_message_type(self):
+    def get_message_type(self) -> bytes | None:
         """Return the value of the MsgType (35) field, or None.
 
         This is the value of the last MsgType field appended, as bytes,
@@ -243,7 +261,7 @@ class FixMessage:
         return self._message_type
 
     @staticmethod
-    def _deprecated_attribute(name, instead):
+    def _deprecated_attribute(name: str, instead: str) -> None:
         """(Internal) Warn that an attribute is deprecated."""
         warnings.warn(
             f"simplefix.FixMessage.{name} is deprecated, and will be removed in "
@@ -253,7 +271,7 @@ class FixMessage:
         )
 
     @property
-    def pairs(self):
+    def pairs(self) -> list[tuple[bytes, bytes]]:
         """(Deprecated) The message's (tag, value) pairs, as a list.
 
         Use iteration ('for tag, value in message'), indexing
@@ -263,37 +281,37 @@ class FixMessage:
         return self._pairs
 
     @pairs.setter
-    def pairs(self, value):
+    def pairs(self, value: list[tuple[bytes, bytes]]) -> None:
         self._deprecated_attribute("pairs", "append_pair() and remove()")
         self._pairs = value
 
     @property
-    def begin_string(self):
+    def begin_string(self) -> bytes | None:
         """(Deprecated) The BeginString (8) value: use get_begin_string()."""
         self._deprecated_attribute("begin_string", "get_begin_string()")
         return self._begin_string
 
     @begin_string.setter
-    def begin_string(self, value):
+    def begin_string(self, value: bytes | None) -> None:
         self._deprecated_attribute("begin_string", "append_pair(8, ...)")
         self._begin_string = value
 
     @property
-    def message_type(self):
+    def message_type(self) -> bytes | None:
         """(Deprecated) The MsgType (35) value: use get_message_type()."""
         self._deprecated_attribute("message_type", "get_message_type()")
         return self._message_type
 
     @message_type.setter
-    def message_type(self, value):
+    def message_type(self, value: bytes | None) -> None:
         self._deprecated_attribute("message_type", "append_pair(35, ...)")
         self._message_type = value
 
-    def count(self):
+    def count(self) -> int:
         """Return the number of pairs in this message."""
         return len(self._pairs)
 
-    def __len__(self):
+    def __len__(self) -> int:
         """Return the number of fields in this message, for len().
 
         Note that this means an empty message is false (for example, in
@@ -302,7 +320,7 @@ class FixMessage:
         """
         return len(self._pairs)
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[tuple[int, bytes]]:
         """Iterate over the fields, as (tag, value) pairs.
 
         Tags are returned as integers, and values as bytes.
@@ -310,7 +328,7 @@ class FixMessage:
         for tag, value in self._pairs:
             yield int(tag), value
 
-    def append_pair(self, tag, value, header=False):
+    def append_pair(self, tag: _Tag | None, value: _Value | None, header: bool = False) -> None:
         """Append a tag=value pair to this message.
 
         :param tag: Integer or string FIX tag number.
@@ -335,14 +353,14 @@ class FixMessage:
         """
         self._append(tag, value, header, False)
 
-    def _append(self, tag, value, header, allow_soh):
+    def _append(self, tag: _Tag | None, value: _Value | None, header: bool, allow_soh: bool) -> None:
         """(Internal) Append a tag=value pair, checking it if required."""
         if tag is None or value is None:
             return
 
         self._store(*self._prepare(tag, value, allow_soh), header)
 
-    def _prepare(self, tag, value, allow_soh):
+    def _prepare(self, tag: _Tag, value: _Value, allow_soh: bool) -> tuple[bytes, int, bytes]:
         """(Internal) Convert (and if required, check) a tag and value.
 
         Returns the tag as bytes, the tag as an integer, and the value
@@ -359,7 +377,7 @@ class FixMessage:
             raise errors.IllegalValueError(f"Value for tag {tag_int} contains SOH: {value_bytes!r}")
         return tag_bytes, tag_int, value_bytes
 
-    def _store(self, tag_bytes, tag_int, value_bytes, header):
+    def _store(self, tag_bytes: bytes, tag_int: int, value_bytes: bytes, header: bool) -> None:
         """(Internal) Store a converted tag and value."""
         if tag_int == 8:
             self._begin_string = value_bytes
@@ -373,7 +391,9 @@ class FixMessage:
         else:
             self._pairs.append((tag_bytes, value_bytes))
 
-    def append_time(self, tag, timestamp=None, precision=3, utc=True, header=False):
+    def append_time(
+        self, tag: _Tag, timestamp: _Timestamp = None, precision: int = 3, utc: bool = True, header: bool = False
+    ) -> None:
         """Append a time field to this message.
 
         :param tag: Integer or string FIX tag number.
@@ -412,7 +432,7 @@ class FixMessage:
                 t = t.astimezone()
 
         else:
-            t = timestamp
+            t = cast(datetime.datetime, timestamp)
 
         s = f"{t:%Y%m%d-%H:%M:%S}"
         if precision == 3:
@@ -422,9 +442,9 @@ class FixMessage:
         elif precision != 0:
             raise ValueError("Precision should be one of 0, 3 or 6 digits")
 
-        return self.append_pair(tag, s, header=header)
+        self.append_pair(tag, s, header=header)
 
-    def _append_utc_datetime(self, tag, fmt, ts, precision, header):
+    def _append_utc_datetime(self, tag: _Tag, fmt: str, ts: _Timestamp, precision: int, header: bool) -> None:
         """(Internal) Append formatted datetime."""
         t = _utc_datetime(ts)
 
@@ -437,9 +457,11 @@ class FixMessage:
         else:
             raise ValueError("Precision should be one of 0, 3 or 6 digits")
 
-        return self.append_pair(tag, s, header=header)
+        self.append_pair(tag, s, header=header)
 
-    def append_utc_timestamp(self, tag, timestamp=None, precision=3, header=False):
+    def append_utc_timestamp(
+        self, tag: _Tag, timestamp: _Timestamp = None, precision: int = 3, header: bool = False
+    ) -> None:
         """Append a field with a UTCTimestamp value.
 
         :param tag: Integer or string FIX tag number.
@@ -459,9 +481,11 @@ class FixMessage:
         or 6 (microseconds) will raise an exception.  Note that prior
         to FIX 5.0, only values of 0 or 3 comply with the standard.
         """
-        return self._append_utc_datetime(tag, "%Y%m%d-%H:%M:%S", timestamp, precision, header)
+        self._append_utc_datetime(tag, "%Y%m%d-%H:%M:%S", timestamp, precision, header)
 
-    def append_utc_time_only(self, tag, timestamp=None, precision=3, header=False):
+    def append_utc_time_only(
+        self, tag: _Tag, timestamp: _Timestamp = None, precision: int = 3, header: bool = False
+    ) -> None:
         """Append a field with a UTCTimeOnly value.
 
         :param tag: Integer or string FIX tag number.
@@ -481,9 +505,18 @@ class FixMessage:
         or 6 (microseconds) will raise an exception.  Note that prior
         to FIX 5.0, only values of 0 or 3 comply with the standard.
         """
-        return self._append_utc_datetime(tag, "%H:%M:%S", timestamp, precision, header)
+        self._append_utc_datetime(tag, "%H:%M:%S", timestamp, precision, header)
 
-    def append_utc_time_only_parts(self, tag, h, m, s, ms=None, us=None, header=False):
+    def append_utc_time_only_parts(
+        self,
+        tag: _Tag,
+        h: _Number,
+        m: _Number,
+        s: _Number,
+        ms: _Number | None = None,
+        us: _Number | None = None,
+        header: bool = False,
+    ) -> None:
         """Append a field with a UTCTimeOnly value from components.
 
         :param tag: Integer or string FIX tag number.
@@ -524,9 +557,11 @@ class FixMessage:
                     raise ValueError(f"Microseconds value `us` ({ius}) out of range 0 to 999")
                 v += f"{ius:03d}"
 
-        return self.append_pair(tag, v, header=header)
+        self.append_pair(tag, v, header=header)
 
-    def append_tz_timestamp(self, tag, timestamp=None, precision=3, header=False):
+    def append_tz_timestamp(
+        self, tag: _Tag, timestamp: _Timestamp = None, precision: int = 3, header: bool = False
+    ) -> None:
         """Append a field with a TZTimestamp value, derived from local time.
 
         :param tag: Integer or string FIX tag number.
@@ -566,9 +601,11 @@ class FixMessage:
             raise ValueError(f"Precision ({precision}) should be one of 0, 3 or 6 digits")
 
         s += self._tz_offset_string(offset)
-        return self.append_pair(tag, s, header=header)
+        self.append_pair(tag, s, header=header)
 
-    def append_tz_time_only(self, tag, timestamp=None, precision=3, header=False):
+    def append_tz_time_only(
+        self, tag: _Tag, timestamp: _Timestamp = None, precision: int | None = 3, header: bool = False
+    ) -> None:
         """Append a field with a TZTimeOnly value.
 
         :param tag: Integer or string FIX tag number.
@@ -611,9 +648,19 @@ class FixMessage:
             raise ValueError("Precision should be one of None, 0, 3 or 6 digits")
 
         s += self._tz_offset_string(offset)
-        return self.append_pair(tag, s, header=header)
+        self.append_pair(tag, s, header=header)
 
-    def append_tz_time_only_parts(self, tag, h, m, s=None, ms=None, us=None, offset=0, header=False):
+    def append_tz_time_only_parts(
+        self,
+        tag: _Tag,
+        h: _Number,
+        m: _Number,
+        s: _Number | None = None,
+        ms: _Number | None = None,
+        us: _Number | None = None,
+        offset: float | str = 0,
+        header: bool = False,
+    ) -> None:
         """Append a field with a TZTimeOnly value from components.
 
         :param tag: Integer or string FIX tag number.
@@ -659,9 +706,9 @@ class FixMessage:
                     v += f"{ius:03d}"
 
         v += self._tz_offset_string(offset)
-        return self.append_pair(tag, v, header=header)
+        self.append_pair(tag, v, header=header)
 
-    def append_string(self, field, header=False):
+    def append_string(self, field: str, header: bool = False) -> None:
         """Append a tag=value pair in string format.
 
         :param field: String "tag=value" to be appended to this message.
@@ -689,7 +736,7 @@ class FixMessage:
         # Save.
         self.append_pair(tag_int, bits[1], header=header)
 
-    def append_strings(self, string_list, header=False):
+    def append_strings(self, string_list: Iterable[str], header: bool = False) -> None:
         """Append tag=pairs for each supplied string.
 
         :param string_list: List of "tag=value" strings.
@@ -701,7 +748,7 @@ class FixMessage:
         for s in string_list:
             self.append_string(s, header=header)
 
-    def append_data(self, len_tag, val_tag, data, header=False):
+    def append_data(self, len_tag: _Tag, val_tag: _Tag, data: _Value | None, header: bool = False) -> None:
         """Append raw data, possibly including a embedded SOH.
 
         :param len_tag: Tag number for length field.
@@ -732,14 +779,14 @@ class FixMessage:
         if len_tag is None or val_tag is None:
             raise TypeError("append_data() requires both a length tag and a data tag, not None")
 
-        data = _fix_val(data)
+        data_bytes = _fix_val(data)
 
-        length = self._prepare(len_tag, len(data), False)
-        value = self._prepare(val_tag, data, True)
+        length = self._prepare(len_tag, len(data_bytes), False)
+        value = self._prepare(val_tag, data_bytes, True)
         self._store(*length, header)
         self._store(*value, header)
 
-    def get(self, tag, nth=1):
+    def get(self, tag: _Tag, nth: SupportsInt = 1) -> bytes | None:
         """Return n-th value for tag.
 
         :param tag: FIX field tag number.
@@ -749,38 +796,38 @@ class FixMessage:
         Defaults to returning the first matching value of 'tag', but if
         the 'nth' parameter is overridden, can get repeated fields.
         """
-        tag = _fix_tag(tag)
-        nth = int(nth)
+        needle = _fix_tag(tag)
+        n = int(nth)
 
         for t, v in self._pairs:
-            if t == tag:
-                nth -= 1
-                if nth == 0:
+            if t == needle:
+                n -= 1
+                if n == 0:
                     return v
 
         return None
 
-    def remove(self, tag, nth=1):
+    def remove(self, tag: _Tag, nth: SupportsInt = 1) -> bytes | None:
         """Remove the n-th occurrence of tag in this message.
 
         :param tag: FIX field tag number to be removed.
         :param nth: Index of tag if repeating, first is 1.
         :returns: Value of the field if removed, None otherwise.
         """
-        tag = _fix_tag(tag)
-        nth = int(nth)
+        needle = _fix_tag(tag)
+        n = int(nth)
 
         for i in range(len(self._pairs)):
             t, v = self._pairs[i]
-            if t == tag:
-                nth -= 1
-                if nth == 0:
+            if t == needle:
+                n -= 1
+                if n == 0:
                     self._pairs.pop(i)
                     return v
 
         return None
 
-    def encode(self, raw=False):
+    def encode(self, raw: bool = False) -> bytes:
         """Convert message to on-the-wire FIX format.
 
         :param raw: If True, encode pairs exactly as provided.
@@ -801,7 +848,9 @@ class FixMessage:
             return b"".join([tag + b"=" + value + SOH_STR for tag, value in self._pairs])
 
         # Cooked: the body is the message type, then the other fields.
-        parts = [b"35=", self._message_type, SOH_STR]
+        # (The message type is filled in once it has been checked, after
+        # the tags.)
+        parts = [b"35=", b"", SOH_STR]
         for tag, value in self._pairs:
             if tag.__class__ is not bytes or not tag.isdigit() or tag[0] == 0x30:
                 # Not already in its normal form (digits, with no
@@ -818,6 +867,7 @@ class FixMessage:
             raise ValueError("No message type set")
         if not self._begin_string:
             raise ValueError("No begin string set")
+        parts[1] = self._message_type
         body = b"".join(parts)
 
         # BodyLength is the length of the body: from the byte after the
@@ -827,7 +877,7 @@ class FixMessage:
         checksum = (sum(header) + sum(body)) % 256
         return b"".join((header, body, b"10=%03d" % checksum, SOH_STR))
 
-    def __str__(self):
+    def __str__(self) -> str:
         """Return string form of message contents."""
         return self.to_string("|")
 
@@ -848,7 +898,7 @@ class FixMessage:
             f"{tag.decode('ascii')}={value.decode('utf-8', 'backslashreplace')}" for tag, value in self._pairs
         )
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         """Compare with another FixMessage.
 
         :param other: Message to compare.
@@ -885,9 +935,9 @@ class FixMessage:
         return True
 
     # Disable hashing, since FixMessage is mutable.
-    __hash__ = None
+    __hash__ = None  # type: ignore[assignment]
 
-    def __getitem__(self, item_index):
+    def __getitem__(self, item_index: int) -> tuple[int, bytes]:
         """Return the field at a position, as a (tag, value) pair.
 
         :param item_index: Numeric index in range 0 to length - 1
@@ -901,7 +951,7 @@ class FixMessage:
         tag, value = self._pairs[item_index]
         return int(tag), value
 
-    def __contains__(self, item):
+    def __contains__(self, item: object) -> bool:
         """Directly support 'in' and 'not in' operators.
 
         :param item: Tag value to check.
@@ -914,7 +964,7 @@ class FixMessage:
         return False
 
     @staticmethod
-    def _tz_offset_string(offset):
+    def _tz_offset_string(offset: float | str) -> str:
         """(Internal) Convert TZ offset in minutes east to string.
 
         :param offset: Offset in whole minutes east (-1439 to +1439).
